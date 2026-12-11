@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Halter: the round table</title>
+<style>
+:root{--ink:#0e1013;--panel:#171a1f;--line:#2a2f37;--fg:#ecedf0;--muted:#9aa1ab;--orange:#ff8a3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:56px 20px 80px}
+header{display:flex;gap:22px;align-items:center;flex-wrap:wrap;margin-bottom:40px}
+.tile{width:112px;height:112px;border-radius:26px;background:#000;display:grid;place-items:center;box-shadow:0 10px 30px rgba(255,138,61,.15),inset 0 0 0 1px #222;flex:none}
+.tile svg{width:68%;height:68%;color:var(--orange);animation:sway 7s ease-in-out infinite;transform-origin:50% 20%}
+@keyframes sway{50%{transform:rotate(2.5deg)}}
+@media (prefers-reduced-motion:reduce){.tile svg{animation:none}}
+h1{font-size:clamp(30px,6vw,46px);letter-spacing:-.03em;margin:0;line-height:1.05}
+.sub{color:var(--muted);margin:6px 0 0}
+h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:46px 0 14px;font-weight:600}
+.cast{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.who{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.who b{display:block}.who span{color:var(--muted);font-size:14px}
+.who i{font-style:normal;font-size:22px}
+.talk{display:flex;flex-direction:column;gap:12px}
+.line{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start}
+.line i{font-style:normal;font-size:22px;line-height:1.2}
+.line p{margin:0}.line b{font-weight:600}
+.l-w b{color:#8fb4ff}.l-a b{color:#7fd9a3}.l-s b{color:#ff9bd0}.l-j b{color:#ffcb6b}.l-m b{color:#c4a8ff}
+.names{display:flex;flex-wrap:wrap;gap:8px}
+.n{border:1px solid var(--line);border-radius:999px;padding:3px 12px;color:var(--muted);text-decoration:line-through;font-size:14px}
+.n.win{color:#1a0e04;background:var(--orange);text-decoration:none;font-weight:700;border-color:var(--orange)}
+.decisions{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.decisions li{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:8px;padding:10px 14px}
+.decisions li span{color:var(--muted)}
+.rope{display:block;margin:54px auto 0;width:min(420px,80%);height:auto;color:var(--orange)}
+footer{color:var(--muted);text-align:center;margin-top:14px;font-size:14px}
+</style></head><body><div class="wrap">
+
+<header>
+  <div class="tile" aria-hidden="true">
+    <svg viewBox="0 0 120 120" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <defs><pattern id="tw" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><rect width="2.6" height="6" fill="rgba(0,0,0,.42)"/><rect x="2.6" width="1.1" height="6" fill="rgba(255,255,255,.26)"/></pattern></defs>
+      <g stroke="rgba(0,0,0,.6)" stroke-width="15"><circle cx="40" cy="25" r="9.5"/><path d="M40 35V97"/><path d="M40 72C40 46 84 46 84 72V97"/></g>
+      <g stroke="currentColor" stroke-width="12"><circle cx="40" cy="25" r="9.5"/><path d="M40 35V97"/><path d="M40 72C40 46 84 46 84 72V97"/></g>
+      <g stroke="url(#tw)" stroke-width="12"><circle cx="40" cy="25" r="9.5"/><path d="M40 35V97"/><path d="M40 72C40 46 84 46 84 72V97"/></g>
+    </svg>
+  </div>
+  <div><h1>Halter: the round table</h1><p class="sub">A native Mac home for Claude Code, from first idea to a name, a logo and a spec. 27 November 2026.</p></div>
+</header>
+
+<h2>Who was in the room</h2>
+<div class="cast">
+  <div class="who"><i>🏗️</i><b>Winston</b><span>architect, allergic to hype</span></div>
+  <div class="who"><i>💻</i><b>Amelia</b><span>dev, wants to ship Friday</span></div>
+  <div class="who"><i>🎨</i><b>Sally</b><span>UX, feels every cramped input box</span></div>
+  <div class="who"><i>📋</i><b>John</b><span>PM, keeps asking why</span></div>
+  <div class="who"><i>📊</i><b>Mary</b><span>analyst, reads the competition</span></div>
+</div>
+
+<h2>Said at the table</h2>
+<div class="talk">
+  <div class="line l-a"><i>💻</i><p><b>Amelia:</b> Skip the TUI and talk to Claude Code through stream-json. One option gives you a fancy terminal. The other gives you an actual app.</p></div>
+  <div class="line l-s"><i>🎨</i><p><b>Sally:</b> An Edit collapsed to one line is the whole reason people don't trust agents. Edits show a diff, expanded.</p></div>
+  <div class="line l-w"><i>🏗️</i><p><b>Winston:</b> Approve and deny sit directly under the diff, not in a modal. The decision and the evidence stay in the same place.</p></div>
+  <div class="line l-j"><i>📋</i><p><b>John:</b> Third time you've said "make it a setting". That's not a coincidence, it's a design principle.</p></div>
+  <div class="line l-m"><i>📊</i><p><b>Mary:</b> The livestock theme is saturated. Everyone had your idea. What's still empty is horse tack and rope.</p></div>
+  <div class="line l-w"><i>🏗️</i><p><b>Winston:</b> I can't reassure you. Anything compiled into a shipped app can be pulled out of the binary. The GitHub secret keeps forks quiet, it doesn't keep the key secret.</p></div>
+  <div class="line l-a"><i>💻</i><p><b>Amelia:</b> Halter it is. <code>halter .</code> is a nice thing to type.</p></div>
+</div>
+
+<h2>The name hunt</h2>
+<div class="names">
+  <span class="n">Cairn</span><span class="n">Leash</span><span class="n">Corral</span><span class="n">Kennel</span><span class="n">Gymkhana</span><span class="n">Muxtty</span><span class="n">Claudekhana</span><span class="n">Remuda</span><span class="n">Sheepdog</span><span class="n win">Halter</span>
+</div>
+<p class="sub">Every good short name was already taken in this niche. The web search, not the package registries, is what caught them.</p>
+
+<h2>What we decided</h2>
+<ul class="decisions">
+  <li>Tauri 2, Rust and React, macOS only, GPLv3. <span>No Electron.</span></li>
+  <li>You own the agents. <span>Parallel agents are not the core feature.</span></li>
+  <li>Sidebar of projects, each with Agent, Terminal and Files entries.</li>
+  <li>Native chat over stream-json, diffs inline, timestamps always visible, clean copy.</li>
+  <li>Subagent panes on the right. <span>Hidden, on click or auto-open, your choice.</span></li>
+  <li>Every project has a logo and a color. <span>You never type into the wrong session again.</span></li>
+  <li>Eleven color themes, and everything about density and noise is a setting.</li>
+  <li>Installs from GitHub and Homebrew counts. <span>Usage stats are opt-in, with every event explained.</span></li>
+</ul>
+
+<h2>What we tested, not guessed</h2>
+<ul class="decisions">
+  <li>stream-json works without <code>--print</code>. <span>Same as the official extension.</span></li>
+  <li>Slash commands work as plain messages. <span>/context, /cost, /compact, /clear all answered.</span></li>
+  <li>The 5h, weekly and Fable meters match your <code>/usage</code> screen. <span>5h 3-4%, week 86%, Fable 6%.</span></li>
+</ul>
+
+<svg class="rope" viewBox="0 0 270 40" aria-hidden="true"><defs><pattern id="tw2" width="4.6" height="4.6" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><rect width="2" height="4.6" fill="rgba(0,0,0,.42)"/><rect x="2" width=".9" height="4.6" fill="rgba(255,255,255,.26)"/></pattern></defs>
+  <g fill="none" stroke-linecap="round"><g stroke="rgba(0,0,0,.6)" stroke-width="9.5"><path d="M14 20H234"/><circle cx="249" cy="20" r="8"/></g><g stroke="currentColor" stroke-width="7"><path d="M14 20H234"/><circle cx="249" cy="20" r="8"/></g><g stroke="url(#tw2)" stroke-width="7"><path d="M14 20H234"/><circle cx="249" cy="20" r="8"/></g></g></svg>
+<footer>Lead, don't force.</footer>
+</div></body></html>
