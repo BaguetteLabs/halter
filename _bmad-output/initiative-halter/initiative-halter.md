@@ -45,6 +45,20 @@ Romain, and friends like him, run all their Claude Code work in one native windo
 
 - **R16** (FR-31): Romain can put a `halter.json` in a project to set that project's name, color, logo and presentation settings; Halter applies it live and the file travels with the repository. It can set only identity and presentation keys; anything else is ignored with a notice.
 - **R17** (FR-32): Romain can sync his settings across his Macs through iCloud Drive; projects, window state and machine-specific values stay on each Mac.
+- **R18** (FR-33, post-v0): Romain can choose which agent an entry runs from the installed agents, with install and sign-in state shown, and each control appears only when that agent supports it.
+- **R19** (FR-34, post-v0): Romain can run Antigravity CLI (the replacement for Gemini CLI) as an agent in Halter.
+- **R20** (FR-35, post-v0): Romain can run Codex as an agent in Halter.
+- **R21** (FR-36, post-v0): Romain can run OpenCode as an agent in Halter.
+- **R22** (FR-37, post-v0): The viewer opens PDF, SQLite, HTML, Jupyter notebooks, audio and video, spreadsheets and columnar files, and unknown binaries in a fitting form, read-only.
+- **R23** (FR-38, post-v0): Romain can drive Halter from the keyboard: every action is a named command with a rebindable shortcut and a command palette.
+- **R24** (FR-39, post-v0): A terminal entry holds tabs and splits that survive restarts, and each project keeps saved commands that run only when Romain triggers them.
+- **R25** (FR-40, post-v0): Romain sees what each session changed, with the agent named, and what fills the context and cost.
+- **R26** (FR-41, post-v0): Each project has a scratchpad and a todo list that can feed the composer without sending.
+- **R27** (FR-42, post-v0): Romain imports a VS Code theme and Halter keeps its contrast readable.
+- **R28** (FR-43, post-v0): Romain edits and saves text files in the viewer, protected against concurrent agent writes.
+- **R29** (FR-44, post-v0): Romain runs entries in separate git worktrees of one project, each labelled with its branch, with no task board.
+- **R30** (FR-45, post-v0): Halter can run on Linux and Windows and, if chosen, macOS 15.
+- **R31** (FR-46, post-v0): A stranger can install Halter, stay up to date, report a crash on their terms and contribute.
 
 ## Constraints
 
@@ -109,3 +123,4 @@ Tracer path: open Halter, add a project, send a message, see the streamed reply.
 - Decision (2026-12-05): R8 changed by Romain: no size refusal, plus content-aware viewers (CSV and TSV as a table, images). Epic 5 updated.
 - Decision (2026-12-04): the status bar and recently-changed dots stay together in epic 7.
 - Decision (2026-12-05): Romain approved the story plan and all story-planning assumptions (14 listed 2026-12-04, with the scrollback and viewer changes).
+- Decision (2026-12-11): post-v0 work is specified now as epics 12 to 25 (R18 to R31), so nothing needs planning later. They start after the v0 release. Other agents (epics 12 to 15) must ship before a general-public release (epic 25).

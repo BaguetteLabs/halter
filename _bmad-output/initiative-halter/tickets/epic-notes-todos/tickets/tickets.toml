@@ -1,0 +1,56 @@
+# epic-notes-todos: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Scratchpad per project"
+description = "A Markdown scratchpad opens as a side pane for the project and autosaves."
+verify = "Type, quit, reopen: the text is there; another project has its own."
+covers = ["R26"]
+after = ["10.8", "3.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Todo list per project"
+description = "A checklist with add, tick, reorder and delete."
+verify = "Items persist and order is kept."
+covers = ["R26"]
+after = ["10.8", "3.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Send to composer"
+description = "Sends a selection or a todo into the composer as text; it never sends the message."
+verify = "The text lands in the draft and nothing is sent."
+covers = ["R26"]
+after = [1, 2, "2.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Show the agent's own todos"
+description = "Shows the agent's live todo list when its events carry one, read-only."
+verify = "A session using todos shows the list updating."
+covers = ["R26"]
+after = ["1.5"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R26"]
+after = [1, 2, 3, 4]
+hitl = false
+risk = "low"

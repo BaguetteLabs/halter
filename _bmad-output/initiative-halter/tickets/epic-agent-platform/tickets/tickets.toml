@@ -1,0 +1,100 @@
+# epic-agent-platform: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Agent registry and install states"
+description = "A registry lists every adapter with `detect_install()` results (found, missing, signed out), refreshed on focus, and shows them in Settings."
+verify = "Settings lists agents with the right state for found, missing and signed-out fakes."
+covers = ["R18"]
+after = ["10.8", "1.6"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Agent picker on a new entry"
+description = "Creating an entry asks which agent, defaulting to the `default_agent` setting and to Claude Code when it is unset; unavailable agents show why."
+verify = "New entry with each fake state: available is selectable, others explain and offer a link."
+covers = ["R18"]
+after = [1, "3.2"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Capability-gated UI audit"
+description = "Every control that depends on a capability (permissions, subagents, thinking, usage, context, commands, resume, model and mode switches, attachments) is hidden or replaced by a short note when the capability is false."
+verify = "A minimal-capability FakeAgent shows no dead control in chat, composer or status bar; a test lists each gated control."
+covers = ["R18"]
+after = [1, "2.6", "7.3", "6.3"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Hook and environment mapping layer"
+description = "A per-agent mapping sets `HALTER_AGENT` and the identity environment and decides how the agent's own hooks or notifications reach the blocked-signal replay."
+verify = "FakeAgent hooks produce the same blocked signal as Claude's; the contract doc lists the mapping rules."
+covers = ["R18"]
+after = [1, "11.4"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Adapter conformance suite"
+description = "One shared test suite every adapter runs: event order, unknown events kept, defensive fields, permission round trip when supported, resume when supported, unsupported methods return `Unsupported`."
+verify = "Claude Code and FakeAgent both pass; a deliberately broken fake fails with a clear message."
+covers = ["R18"]
+after = [3]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Guide: adding an agent"
+description = "Writes `docs/adding-an-agent.md`: the trait, capabilities, fixtures, install detection, hooks mapping, docs entry, with a worked FakeAgent example."
+verify = "A reader who has not seen the code builds a stub adapter from the guide alone (Romain's check)."
+covers = ["R18"]
+after = [5]
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Agent identity in the sidebar and chat"
+description = "Shows the agent's name and a small mark on each entry, in the picker and in the input bar, so mixed agents are never confused."
+verify = "Two entries with two agents are told apart at a glance in sidebar and composer."
+covers = ["R18"]
+after = [2, "3.5"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Per-agent settings"
+description = "Binary path, extra arguments and default model per agent live in `local.json` and appear in Settings under each agent."
+verify = "Changing one agent's path affects only that agent; nothing leaks into synced settings."
+covers = ["R18"]
+after = [1, "8.3"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and names that still say Claude, and fixes them."
+verify = "Grep for Claude outside the Claude adapter, docs and tests returns nothing relevant."
+covers = ["R18"]
+after = [1, 2, 3, 4, 5, 6, 7, 8]
+hitl = false
+risk = "low"

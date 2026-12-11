@@ -1,0 +1,67 @@
+# epic-theme-import: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Read a VS Code theme file"
+description = "Parses a theme JSON (colors and token colors, with includes) and keeps the pieces Halter can use."
+verify = "Three popular themes parse; a broken file gives a plain error."
+covers = ["R27"]
+after = ["10.8", "8.1"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Map to Halter tokens"
+description = "Maps editor and terminal colors to Halter's tokens, filling gaps from a base theme."
+verify = "An imported theme renders chat, sidebar, viewer and terminal with no missing token."
+covers = ["R27"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Contrast guard"
+description = "Checks text pairs against the accessibility floor and adjusts or flags any that fail."
+verify = "A theme with low-contrast text is corrected and the change is shown."
+covers = ["R27"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Import screen"
+description = "A settings page imports a file, previews the theme and saves it."
+verify = "Import, preview and save works; the theme appears in the picker."
+covers = ["R27"]
+after = [3, "8.3"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Store and sync imported themes"
+description = "Imported themes live in the synced settings layer and can be removed."
+verify = "A theme imported on one Mac appears on the other."
+covers = ["R27"]
+after = [4, "8.9"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R27"]
+after = [1, 2, 3, 4, 5]
+hitl = false
+risk = "low"

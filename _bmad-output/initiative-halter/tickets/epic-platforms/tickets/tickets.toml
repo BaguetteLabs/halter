@@ -1,0 +1,111 @@
+# epic-platforms: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Decide platform order"
+description = "Reads download and request data and picks Linux, Windows or neither first, and whether macOS 15 is worth it."
+verify = "Romain approves a short note."
+covers = ["R30"]
+after = ["10.8"]
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Platform interfaces audit"
+description = "Lists every macOS-only piece (vibrancy, iCloud path, Keychain, URL scheme, notarization, Homebrew) and puts each behind an interface with a macOS implementation."
+verify = "The macOS build is unchanged and a stub for another platform compiles."
+covers = ["R30"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Settings sync without iCloud"
+description = "Lets the user pick any synced folder for `settings.json` on any platform."
+verify = "Point it at a folder synced by another service and two machines share settings."
+covers = ["R30"]
+after = [2, "8.9"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Paths and caches per platform"
+description = "Uses each platform's standard data, cache and config folders."
+verify = "Files land in the platform's standard places."
+covers = ["R30"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Terminal on Windows"
+description = "Runs shells through ConPTY with the same scrollback and history behavior."
+verify = "A PowerShell tab keeps running when switching entries."
+covers = ["R30"]
+after = [2, "4.2"]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Linux build and package"
+description = "Builds and packages for Linux (AppImage and deb) with the identity URL scheme."
+verify = "A fresh Linux VM installs it and chats with an installed agent."
+covers = ["R30"]
+after = [2, 4]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Windows build and installer"
+description = "Builds an installer, signs it and registers the URL scheme."
+verify = "A fresh Windows VM installs it and chats with an installed agent."
+covers = ["R30"]
+after = [2, 5]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 8
+type = "story"
+title = "CI matrix and release"
+description = "Builds and tests on every supported platform and attaches artifacts to the release."
+verify = "A tag builds all platforms."
+covers = ["R30"]
+after = [6, 7, "10.2"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 9
+type = "story"
+title = "macOS 15 support"
+description = "If the decision says yes, lowers the minimum version and replaces what needs macOS 26."
+verify = "The app launches and passes the checks on macOS 15."
+covers = ["R30"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R30"]
+after = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+hitl = false
+risk = "low"

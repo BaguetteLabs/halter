@@ -86,3 +86,117 @@ title = "Friends can install it"
 description = "A tagged release publishes a signed build on GitHub and a Homebrew cask, with the telemetry key injected at build time; on that installed build idle memory is under 300 MB with three projects and the window is usable within one second."
 covers = []
 after = [{ epic = 9, needs = "the telemetry module the build injects the key into" }, { epic = 11, needs = "the Vigie integration is part of the v0 build" }, { epic = 4, needs = "all v0 features present on the build" }, { epic = 6, needs = "all v0 features present on the build" }, { epic = 7, needs = "all v0 features present on the build" }]
+
+# Post-v0 epics (12 to 25). They start after the v0 release (epic 10).
+
+[[epic]]
+id = 12
+slug = "epic-agent-platform"
+title = "Pick any agent per entry"
+description = "Everything that is not one agent's own code: the agent registry with install state, the picker on a new entry, the capability-gated UI audit, the per-agent hook and environment mapping, the conformance test suite and the guide for adding an agent."
+covers = ["R18"]
+after = [{ epic = 1, needs = "the v0 story it builds on" }, { epic = 2, needs = "the v0 story it builds on" }, { epic = 3, needs = "the v0 story it builds on" }, { epic = 6, needs = "the v0 story it builds on" }, { epic = 7, needs = "the v0 story it builds on" }, { epic = 8, needs = "the v0 story it builds on" }, { epic = 10, needs = "v0 is released and its adapter boundary is proven in use" }, { epic = 11, needs = "the Vigie contract that other agents map their hooks to" }]
+
+[[epic]]
+id = 13
+slug = "epic-antigravity"
+title = "Antigravity CLI as an agent"
+description = "Romain can run Antigravity CLI next to Claude Code in the same window. The adapter implements the AgentAdapter trait; nothing outside it changes (RULE-12)."
+covers = ["R19"]
+after = [{ epic = 1, needs = "the v0 story it builds on" }, { epic = 11, needs = "the v0 story it builds on" }, { epic = 12, needs = "the agent registry, the picker, the conformance suite and the authoring guide" }]
+
+[[epic]]
+id = 14
+slug = "epic-codex"
+title = "Codex as an agent"
+description = "Romain can run Codex next to Claude Code in the same window. The adapter implements the AgentAdapter trait; nothing outside it changes (RULE-12)."
+covers = ["R20"]
+after = [{ epic = 1, needs = "the v0 story it builds on" }, { epic = 11, needs = "the v0 story it builds on" }, { epic = 12, needs = "the agent registry, the picker, the conformance suite and the authoring guide" }]
+
+[[epic]]
+id = 15
+slug = "epic-opencode"
+title = "OpenCode as an agent"
+description = "Romain can run OpenCode next to Claude Code in the same window. The adapter implements the AgentAdapter trait; nothing outside it changes (RULE-12)."
+covers = ["R21"]
+after = [{ epic = 1, needs = "the v0 story it builds on" }, { epic = 11, needs = "the v0 story it builds on" }, { epic = 12, needs = "the agent registry, the picker, the conformance suite and the authoring guide" }]
+
+[[epic]]
+id = 16
+slug = "epic-more-viewers"
+title = "More file types in the viewer"
+description = "The viewer opens PDF, SQLite databases, HTML, Jupyter notebooks, audio and video, and spreadsheets and columnar files, each in a form that fits its content. Adds to the v0 types."
+covers = ["R22"]
+after = [{ epic = 5, needs = "the viewer and its type detection" }, { epic = 10, needs = "v0 viewer types and their registry exist" }]
+
+[[epic]]
+id = 17
+slug = "epic-shortcuts"
+title = "Keyboard shortcuts and a command palette"
+description = "Every action is a named command. Romain drives Halter from the keyboard: default shortcuts, a command palette, rebinding with conflict checks, and a cheat sheet."
+covers = ["R23"]
+after = [{ epic = 8, needs = "the settings window and the settings layers" }, { epic = 10, needs = "v0 is released with its actions in place" }]
+
+[[epic]]
+id = 18
+slug = "epic-terminal-layouts"
+title = "Terminal tabs, splits and saved commands"
+description = "A terminal entry can hold several tabs and splits that survive restarts, and each project keeps saved commands Romain can run in one click or from the palette."
+covers = ["R24"]
+after = [{ epic = 3, needs = "the v0 story it builds on" }, { epic = 4, needs = "the terminal entry, its PTY handling and history on disk" }, { epic = 10, needs = "v0 terminals are released" }]
+
+[[epic]]
+id = 19
+slug = "epic-session-insights"
+title = "What changed, and where the tokens went"
+description = "A session-scoped list of what the agent changed, with the agent named, and a usage breakdown view showing what contributes to context and cost."
+covers = ["R25"]
+after = [{ epic = 1, needs = "the v0 story it builds on" }, { epic = 7, needs = "the changes tracking and usage data" }, { epic = 10, needs = "v0 status bar, usage meters and recently-changed list are released" }, { epic = 12, needs = "the v0 story it builds on" }]
+
+[[epic]]
+id = 20
+slug = "epic-notes-todos"
+title = "Scratchpad and todos per project"
+description = "Each project has a scratchpad and a todo list Romain can keep next to the chat and send into the composer, plus a live view of the agent's own todo list."
+covers = ["R26"]
+after = [{ epic = 1, needs = "the v0 story it builds on" }, { epic = 2, needs = "the composer the notes feed into" }, { epic = 3, needs = "projects to attach notes to" }, { epic = 10, needs = "v0 is released" }]
+
+[[epic]]
+id = 21
+slug = "epic-theme-import"
+title = "Import VS Code themes"
+description = "Romain imports a VS Code color theme file and Halter turns it into a theme with checked contrast, for the UI, the viewer and the terminal."
+covers = ["R27"]
+after = [{ epic = 8, needs = "the theme engine and bundled themes" }, { epic = 10, needs = "v0 themes are released" }]
+
+[[epic]]
+id = 22
+slug = "epic-file-editing"
+title = "Edit files in the viewer"
+description = "Romain edits a text file in the viewer and saves it, with protection against the agent writing the same file at the same time."
+covers = ["R28"]
+after = [{ epic = 5, needs = "the viewer and file watcher" }, { epic = 7, needs = "the v0 story it builds on" }, { epic = 10, needs = "v0 viewer is read-only and released" }]
+
+[[epic]]
+id = 23
+slug = "epic-worktrees"
+title = "Worktrees for parallel work"
+description = "A project can hold entries in separate git worktrees so two agents work on one repository without touching each other. This is a light feature, not an orchestrator: no task board."
+covers = ["R29"]
+after = [{ epic = 3, needs = "projects and entries" }, { epic = 7, needs = "git status and changes" }, { epic = 10, needs = "v0 is released" }, { epic = 11, needs = "the v0 story it builds on" }]
+
+[[epic]]
+id = 24
+slug = "epic-platforms"
+title = "Other platforms and older macOS"
+description = "Halter runs on Linux and Windows if there is demand, and optionally on macOS 15. Tauri and Rust keep the door open; this epic walks through it."
+covers = ["R30"]
+after = [{ epic = 4, needs = "the PTY layer" }, { epic = 8, needs = "the settings sync that needs a non-iCloud path" }, { epic = 10, needs = "v0 is released and demand is measured" }]
+
+[[epic]]
+id = 25
+slug = "epic-public-release"
+title = "Ready for the general public"
+description = "What a stranger needs that a friend does not: automatic updates, release channels, a website and docs, onboarding, a contribution guide, accessibility checks and crash reports they control."
+covers = ["R31"]
+after = [{ epic = 9, needs = "the consent and privacy pages crash reports reuse" }, { epic = 10, needs = "v0 release pipeline" }, { epic = 12, needs = "other agents, which must ship before a public release" }]

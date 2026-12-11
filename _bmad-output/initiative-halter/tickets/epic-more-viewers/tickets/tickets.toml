@@ -1,0 +1,100 @@
+# epic-more-viewers: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Viewer type contract"
+description = "Documents and checks how a viewer registers (extensions, content sniffing, size policy, fallback to raw), so each type below is one self-contained module."
+verify = "A test registers a fake type and the fallback still works."
+covers = ["R22"]
+after = ["10.8", "5.9"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "PDF"
+description = "Shows PDF pages with scroll, zoom and text search, using the system renderer when available."
+verify = "A 200-page PDF opens in under a second and search finds a word."
+covers = ["R22"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "SQLite databases"
+description = "Lists tables and shows rows as a paged table, read-only, with the schema; the file is opened read-only and never written."
+verify = "A database with a million rows pages smoothly and the file's modified time does not change."
+covers = ["R22"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "HTML preview"
+description = "Shows an HTML file rendered in a sandbox next to its source, with scripts and network off."
+verify = "A page with a script and a remote image shows neither load; the toggle shows the source."
+covers = ["R22"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Jupyter notebooks"
+description = "Shows cells, code and saved outputs (text, tables, images) in order, read-only."
+verify = "A notebook with a plot output shows the image and the code."
+covers = ["R22"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Audio and video"
+description = "Plays audio and video files with the system player controls."
+verify = "A short mp4 and an mp3 play, pause and seek."
+covers = ["R22"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Spreadsheets and columnar files"
+description = "Opens XLSX and Parquet as paged tables, one tab per sheet."
+verify = "A two-sheet XLSX and a Parquet file both show their rows."
+covers = ["R22"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Unknown binary files"
+description = "Shows a hex view with size and type guess for files no viewer claims, instead of garbage text."
+verify = "A random binary opens in a hex view without freezing."
+covers = ["R22"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R22"]
+after = [1, 2, 3, 4, 5, 6, 7, 8]
+hitl = false
+risk = "low"

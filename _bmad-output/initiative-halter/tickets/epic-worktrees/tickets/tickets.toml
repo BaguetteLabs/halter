@@ -1,0 +1,78 @@
+# epic-worktrees: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Decide the worktree scope"
+description = "Confirms what is in (create, list, switch, remove) and out (task board, auto-merge, PRs) and where worktrees live on disk."
+verify = "Romain approves a short note."
+covers = ["R29"]
+after = ["10.8", "3.1"]
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Create a worktree entry"
+description = "Creates a git worktree on a new or existing branch and starts an entry in it."
+verify = "A new entry in a new worktree runs in its own folder."
+covers = ["R29"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Show branch and path"
+description = "Shows branch, path and dirty state on each entry and in the status bar."
+verify = "Two entries show two branches."
+covers = ["R29"]
+after = [2, "7.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Changes per worktree"
+description = "The recently-changed list and git status follow the entry's worktree."
+verify = "An edit in one worktree appears only for its entry."
+covers = ["R29"]
+after = [2, "7.4"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Remove safely"
+description = "Removes a worktree after warning about uncommitted or unpushed work."
+verify = "A dirty worktree cannot be removed without confirmation."
+covers = ["R29"]
+after = [2]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Focus by worktree folder"
+description = "Checks that the Vigie focus URL resolves worktree entries by entry, session, then folder."
+verify = "Focus requests for two worktrees of one repo reach the right entry."
+covers = ["R29"]
+after = [2, "11.3"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R29"]
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"

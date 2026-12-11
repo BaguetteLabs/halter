@@ -1,0 +1,78 @@
+# epic-terminal-layouts: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Tabs in a terminal entry"
+description = "One entry holds several terminal tabs, each its own PTY, with rename and close."
+verify = "Three tabs run three commands; switching keeps all alive with scrollback."
+covers = ["R24"]
+after = ["10.8", "4.2"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Splits"
+description = "A tab splits horizontally or vertically, with resize and close."
+verify = "Two panes show two live shells and resize without losing output."
+covers = ["R24"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Restore layout after restart"
+description = "Saves the layout, titles and working directories and recreates them on launch."
+verify = "Quit and reopen: same layout, fresh shells in the same folders."
+covers = ["R24"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Saved commands store"
+description = "Per project, Romain saves named commands with a working directory; they live in local state."
+verify = "Commands persist per project and never appear in `halter.json`."
+covers = ["R24"]
+after = ["10.8", "3.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Run a saved command"
+description = "Runs a saved command in a new or chosen terminal tab from a list or the palette, with the exact text shown first."
+verify = "Clicking runs it in a tab; the command line is visible before it starts."
+covers = ["R24"]
+after = [4, 1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Saved commands from history"
+description = "Offers to save a command from a terminal's history list."
+verify = "Picking a past command creates a saved command prefilled."
+covers = ["R24"]
+after = [4, "4.6"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R24"]
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"

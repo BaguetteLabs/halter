@@ -1,0 +1,133 @@
+# epic-antigravity: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Spike: learn how Antigravity CLI talks to a program"
+description = "Finds out, by running the real tool, whether Antigravity CLI has a non-interactive or server mode with a streaming machine-readable protocol, and how it handles permission prompts, resume, subagents, hooks and usage. It replaces Gemini CLI (announced 2026-05-19) and the announcement gives no protocol details. Writes the findings with captured sessions."
+verify = "A findings note lists, for each AgentCapabilities flag, yes, no or unknown with a captured example, and states whether an adapter is possible without a TTY hack."
+covers = ["R19"]
+after = ["12.5", "12.6"]
+hitl = true
+risk = "high"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Decide the Antigravity CLI adapter mapping"
+description = "Maps the Antigravity CLI protocol to Halter's typed events and commands, and sets its capabilities. Anything it cannot do is marked Unsupported with the UI behavior."
+verify = "Every event type in adapter-event-model.md has a mapping or an explicit no; Romain approves the note."
+covers = ["R19"]
+after = [1]
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Capture Antigravity CLI fixtures"
+description = "Records real sessions (plain reply, tool use, error, interrupted turn, permission prompt when supported) as fixtures with the CLI version recorded."
+verify = "Fixtures replay through a test reader and each file names the CLI version."
+covers = ["R19"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Detect Antigravity CLI install and sign-in"
+description = "Implements `detect_install()`: found with path and version, missing, or signed out, with messages that come from the adapter, and an install link."
+verify = "With Antigravity CLI present, absent and signed out, the agent list shows the right state and message."
+covers = ["R19"]
+after = [2, "12.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Tracer: stream one Antigravity CLI reply"
+description = "The adapter starts Antigravity CLI in a folder, sends one message and the reply streams into the chat through the typed events."
+verify = "Pick Antigravity CLI on a new entry, send a message and watch the reply stream; the same test passes against the fixtures."
+covers = ["R19"]
+after = [2, 3, 4, "12.2"]
+hitl = true
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Antigravity CLI tool calls and results"
+description = "Maps tool use and tool results, file edits and shell commands to the existing compact rows and inline diffs."
+verify = "A fixture with an edit shows an inline diff and a fixture with a shell command shows command and output tail."
+covers = ["R19"]
+after = [5, "1.7"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Antigravity CLI permission prompts"
+description = "Maps Antigravity CLI's approval flow to `PermissionRequest` and `respond_permission`. If it has none, the capability stays false and Halter shows the mode Antigravity CLI runs in."
+verify = "Approve and deny both work on a live session, or the UI shows the documented no-prompts state."
+covers = ["R19"]
+after = [5, "1.9"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Resume and history for Antigravity CLI"
+description = "Implements `resume` and `load_history` as far as Antigravity CLI allows, and sets the capability honestly."
+verify = "Close and reopen Halter: the entry resumes, or shows the documented limit."
+covers = ["R19"]
+after = [5]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Gate the UI on Antigravity CLI's capabilities"
+description = "Runs the capability-gated UI check for this agent: no control appears that the agent cannot honor, and nothing says Claude."
+verify = "A walkthrough of every entry control with this agent shows only supported controls; the RULE-12 check passes."
+covers = ["R19"]
+after = [6, 7, 8, "12.3"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Antigravity CLI in the Vigie and hook contract"
+description = "Sets `HALTER_AGENT=antigravity` and the identity environment on every process, and replays hooks or the agent's own notification path where Antigravity CLI has one, so notch apps can focus it."
+verify = "Vigie focuses a Halter entry running this agent, or the contract note says exactly what is missing."
+covers = ["R19"]
+after = [5, "11.6", "12.4"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 11
+type = "story"
+title = "Antigravity CLI conformance run and docs entry"
+description = "Runs the shared adapter conformance suite on this adapter, adds its docs page (install, sign-in, limits) and a README line."
+verify = "The suite passes and the docs page lists every unsupported capability."
+covers = ["R19"]
+after = [9, 10, "12.5"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 12
+type = "story"
+title = "Use Antigravity CLI for two days"
+description = "Romain runs real work through Antigravity CLI in Halter and lists what breaks or is missing."
+verify = "A short note of findings exists and each blocker has a ticket."
+covers = ["R19"]
+after = [11]
+hitl = true
+risk = "low"

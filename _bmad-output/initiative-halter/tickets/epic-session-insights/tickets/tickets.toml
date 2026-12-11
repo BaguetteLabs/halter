@@ -1,0 +1,67 @@
+# epic-session-insights: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Session changes list"
+description = "Lists files an entry's session changed, with tool, time and counts, newest first."
+verify = "After an edit and a write the list shows both with the right session."
+covers = ["R25"]
+after = ["10.8", "7.4"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Open a change"
+description = "Clicking a row opens the file or the diff at that change."
+verify = "Each row opens the right file and diff."
+covers = ["R25"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Context breakdown"
+description = "Shows what fills the context (system, tools, files, messages) from the context report, with sizes."
+verify = "The parts add up to the ring's number within rounding."
+covers = ["R25"]
+after = ["10.8", "7.2"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Cost and token history per entry"
+description = "Records tokens and cost per turn for each entry and shows a simple history, stored locally."
+verify = "Three turns show three rows with totals."
+covers = ["R25"]
+after = [3, "1.5"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Hide when unsupported"
+description = "The views disappear for agents without the capability."
+verify = "A fake without usage data shows no empty view."
+covers = ["R25"]
+after = [1, 3, "12.3"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R25"]
+after = [1, 2, 3, 4, 5]
+hitl = false
+risk = "low"

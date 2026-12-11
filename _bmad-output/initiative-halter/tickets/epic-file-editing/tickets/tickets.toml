@@ -1,0 +1,78 @@
+# epic-file-editing: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Decide the edit model"
+description = "Decides editable types (text and code only), save policy, conflict rules with the agent and with git, and what the agent is told."
+verify = "Romain approves a short note."
+covers = ["R28"]
+after = ["10.8", "5.1"]
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Edit mode and save"
+description = "Toggles CodeMirror editable, saves with ⌘S, shows a dirty marker."
+verify = "Edit, save, reopen: the change is on disk and the tree shows it."
+covers = ["R28"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "External change detection"
+description = "When the file changes on disk while dirty, asks: keep mine, take theirs or compare."
+verify = "A simulated agent write during editing triggers the prompt and loses nothing."
+covers = ["R28"]
+after = [2, "7.5"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Unsaved changes on close"
+description = "Warns before closing a dirty file or quitting."
+verify = "Quit with a dirty file shows the prompt."
+covers = ["R28"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Tell the agent about the edit"
+description = "Optionally adds a note to the next message that the user edited a file."
+verify = "The toggle adds the note to the draft only when on."
+covers = ["R28"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Markdown side-by-side"
+description = "Edit Markdown with a live preview."
+verify = "Typing updates the preview."
+covers = ["R28"]
+after = [2, "5.3"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R28"]
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"

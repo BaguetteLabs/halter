@@ -1,0 +1,78 @@
+# epic-shortcuts: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Command registry"
+description = "Turns every user action (switch project, switch entry, new entry, toggle panes, open file, send, approve, deny) into a named command with a stable id."
+verify = "A test lists all commands and each runs without the mouse."
+covers = ["R23"]
+after = ["10.8", "8.3"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Default shortcuts"
+description = "Binds the main commands to default shortcuts, with focus rules so the composer, terminal and viewer each get the keys they need."
+verify = "Each default works in every focus state; none breaks typing in the composer or a terminal."
+covers = ["R23"]
+after = [1]
+hitl = true
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Command palette"
+description = "A palette searches commands, projects, entries and files, and runs the pick."
+verify = "Typing three letters finds a project, an entry and a command, and Enter runs it."
+covers = ["R23"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Rebind in settings"
+description = "A Shortcuts page lists commands and lets Romain change a binding, with conflict detection and reset."
+verify = "Rebinding to a taken key shows the conflict and refuses until resolved."
+covers = ["R23"]
+after = [1, 2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Cheat sheet"
+description = "A sheet shows every shortcut for the current focus and opens from the palette."
+verify = "The sheet matches the live bindings after a rebind."
+covers = ["R23"]
+after = [2, 4]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Sync bindings"
+description = "Bindings live in the synced settings layer; machine-only overrides stay in `local.json`."
+verify = "A rebind on one Mac appears on the other after sync."
+covers = ["R23"]
+after = [4, "8.9"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R23"]
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"

@@ -1,0 +1,122 @@
+# epic-public-release: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Decide the update mechanism"
+description = "Compares Tauri's updater and Sparkle for signing, delta size and channels, and picks one."
+verify = "Romain approves a short note."
+covers = ["R31"]
+after = ["10.8", "12.1"]
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Auto-update"
+description = "Checks for updates, shows what is new and installs on the user's say; can be turned off."
+verify = "Install an old build, publish a new one, and the old one offers and installs it."
+covers = ["R31"]
+after = [1]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Release channels"
+description = "Stable and beta channels, chosen in settings, fed by tags."
+verify = "A beta tag reaches only beta users."
+covers = ["R31"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Release notes in the app"
+description = "Shows the release notes for the installed version after an update."
+verify = "After updating, the notes show once."
+covers = ["R31"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "First-run onboarding for strangers"
+description = "Guides someone with no agent installed: what Halter is, how to install the agent, sign in, add a first project."
+verify = "On a clean Mac the path to a first reply is clear and has no dead end."
+covers = ["R31"]
+after = ["10.8", "9.3"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Crash reports the user controls"
+description = "Saves a crash report locally and offers to share it, never sending without a click."
+verify = "A forced crash leaves a report and the next launch asks."
+covers = ["R31"]
+after = ["9.4"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Accessibility pass"
+description = "VoiceOver, keyboard, contrast and reduced-motion checks across the app, with fixes."
+verify = "A written checklist passes on every main screen."
+covers = ["R31"]
+after = [5]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Website and docs"
+description = "A short site and docs for install, features, settings and adding agents."
+verify = "The site is live and every README link works."
+covers = ["R31"]
+after = [5]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Contribution guide"
+description = "CONTRIBUTING, issue and PR templates, a code of conduct and a security policy."
+verify = "A new contributor builds and runs the app from the guide alone."
+covers = ["R31"]
+after = ["10.5"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Submit the Homebrew cask upstream"
+description = "Submits the cask to the main cask repository."
+verify = "The cask passes review or has a recorded reason."
+covers = ["R31"]
+after = ["10.3", 2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 11
+type = "story"
+title = "Refactor sweep"
+description = "Reads the epic's code for repetition and dead paths and fixes them."
+verify = "Tests and the epic's checks still pass, and the diff only removes duplication."
+covers = ["R31"]
+after = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+hitl = false
+risk = "low"
