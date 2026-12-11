@@ -15,7 +15,7 @@ updated: 2026-12-05
 - [Vision](#vision): native macOS home for Claude Code, you lead the agent
 - [Users and journeys](#users-and-journeys): Romain, friends; UJ-1, UJ-2
 - [Glossary](#glossary): project, entry, agent, session, subagent, adapter
-- [Features and requirements](#features-and-requirements): chat, input, projects, terminal, files, subagents, status bar, changes, themes, privacy, Vigie integration, project config and sync; FR-1 to FR-32
+- [Features and requirements](#features-and-requirements): chat, input, projects, terminal, files, subagents, status bar, changes, themes, privacy, Vigie integration, project config and sync, post-v0 scope; FR-1 to FR-46
 - [Rules](#rules): RULE-1 to RULE-13, constraints on every feature, performance
 - [Non-goals](#non-goals): what Halter will not become
 - [MVP scope](#mvp-scope): v0 content, first usable gate
@@ -106,6 +106,25 @@ Features are in dependency order. Each is a likely epic.
 ### Project config and sync
 - **FR-31.** Romain can put a `halter.json` in a project to set that project's name, color, logo and presentation settings; Halter applies it live and the file travels with the repository. It can set only identity and presentation keys (name, color, logo, theme, density, chat width, subagent panes, thinking, send key, default agent); anything else is ignored with a notice. Check: a `halter.json` with a program path is ignored and changes nothing.
 - **FR-32.** Romain can sync his settings across his Macs through iCloud Drive; projects, window state and machine-specific values stay on each Mac. Check: a theme change on one Mac shows on a second Mac within a few seconds, and the second Mac's binary paths and usage-stats choice are unchanged.
+
+### Post-v0 scope
+
+Specified now, built after the v0 release (epics 12 to 25 in the plan). The non-goals below still hold for v0. Other agents come before a general-public release.
+
+- **FR-33.** Romain can choose which agent an entry runs from the installed agents, with install and sign-in state shown, and each control appears only when that agent supports it. (post-v0, R18)
+- **FR-34.** Romain can run Antigravity CLI (the replacement for Gemini CLI) as an agent in Halter. (post-v0, R19)
+- **FR-35.** Romain can run Codex as an agent in Halter. (post-v0, R20)
+- **FR-36.** Romain can run OpenCode as an agent in Halter. (post-v0, R21)
+- **FR-37.** The viewer opens PDF, SQLite, HTML, Jupyter notebooks, audio and video, spreadsheets and columnar files, and unknown binaries in a fitting form, read-only. (post-v0, R22)
+- **FR-38.** Romain can drive Halter from the keyboard: every action is a named command with a rebindable shortcut and a command palette. (post-v0, R23)
+- **FR-39.** A terminal entry holds tabs and splits that survive restarts, and each project keeps saved commands that run only when Romain triggers them. (post-v0, R24)
+- **FR-40.** Romain sees what each session changed, with the agent named, and what fills the context and cost. (post-v0, R25)
+- **FR-41.** Each project has a scratchpad and a todo list that can feed the composer without sending. (post-v0, R26)
+- **FR-42.** Romain imports a VS Code theme and Halter keeps its contrast readable. (post-v0, R27)
+- **FR-43.** Romain edits and saves text files in the viewer, protected against concurrent agent writes. (post-v0, R28)
+- **FR-44.** Romain runs entries in separate git worktrees of one project, each labelled with its branch, with no task board. (post-v0, R29)
+- **FR-45.** Halter can run on Linux and Windows and, if chosen, macOS 15. (post-v0, R30)
+- **FR-46.** A stranger can install Halter, stay up to date, report a crash on their terms and contribute. (post-v0, R31)
 
 ## Rules
 

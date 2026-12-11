@@ -2,7 +2,7 @@
 
 A native macOS home for Claude Code. Chat, terminals, files and subagents for many projects in one window. Built with Tauri 2, Rust and React. No Electron.
 
-Status: planning is done, code starts with story 1.4. Nothing to install yet.
+Status: planning is done for v0 and for post-v0 (205 stories in 25 epics); code starts with story 1.4. Nothing to install yet.
 
 - Product: [`docs/prd-halter.md`](docs/prd-halter.md)
 - Technical source of truth: [`docs/SPEC.md`](docs/SPEC.md)
