@@ -1,0 +1,100 @@
+# epic-files: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Tracer: file tree and viewer"
+description = "Adds a Files entry with a tree and a read-only CodeMirror viewer; Rust reads files in chunks and detects binary files, and the tree reuses the file listing built for `@` mentions in 2.2."
+verify = "Romain opens a source file and sees colored code; a binary shows \"Binary file\"."
+covers = ["R1"]
+after = ["3.1", "2.2"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Folding"
+description = "Adds folding for JSON, XML and code."
+verify = "Fold arrows collapse and expand blocks in JSON, XML and a code file."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Markdown raw and preview"
+description = "Adds a Raw and Preview toggle for Markdown files."
+verify = "A Markdown file toggles between source and rendered text, keeping scroll position."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Clickable paths open the viewer"
+description = "Makes file paths in chat and tool calls open in the viewer."
+verify = "Clicking a path in a reply opens that file in the Files entry."
+covers = ["R1"]
+after = [1, "1.7"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Large files in a plain chunked view"
+description = "Opens files above 10 MB in a plain view that loads chunks as Romain scrolls, with no coloring or folding, so no file is refused for its size."
+verify = "A 200 MB text file opens in under two seconds and scrolls; memory stays near the baseline."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 7
+type = "story"
+title = "CSV and TSV as a table"
+description = "Shows CSV and TSV files as a read-only table with a header row and column sizing, with a toggle back to the raw text."
+verify = "A CSV with quoted commas and a TSV both show as tables; the toggle shows the raw text."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Images in the viewer"
+description = "Shows PNG, JPEG, GIF, SVG and WebP files as images that fit the pane."
+verify = "Each of the five image types opens as an image."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 9
+type = "story"
+title = "JSON Lines as a table"
+description = "Shows `.jsonl` and `.ndjson` files as a read-only table with one row per line and a column per top-level key, with a toggle back to the raw text; a line that is not valid JSON shows as an error row."
+verify = "A JSON Lines file with mixed keys and one broken line shows a table with an error row, and the toggle shows the raw text."
+covers = ["R1"]
+after = [1, 7]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 3, 4, 6, 7, 8, 9]
+hitl = false
+risk = "low"

@@ -1,0 +1,144 @@
+# epic-agent-chat: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Decide the adapter event model"
+description = "Writes down Halter's typed events (init with slash commands and model, message delta, tool call, tool result, result, thinking, subagent `task_*`, compact boundary, conversation reset, rate limit, permission request, control response) and how unknown events are kept."
+verify = "A short note lists the events and the unknown-event rule, and Romain approves it."
+covers = []
+after = []
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Decide the Rust-to-UI command boundary"
+description = "Settles which commands and events cross between the Rust core and the React UI, who owns process lifetime, and how the UI asks the `AgentAdapter` trait for capabilities (see the amendment in `adapter-event-model.md`)."
+verify = "A short note lists the commands and events, and Romain approves it."
+covers = []
+after = [1]
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Decide storage layout and the settings schema"
+description = "Settles the files under the app support folder (settings, projects, drafts), the settings object and its defaults."
+verify = "A short note lists the files and the settings keys with defaults, and Romain approves it."
+covers = []
+after = [1]
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Tracer: scaffold the app and stream one reply"
+description = "Creates the Tauri 2 app with Rust core and React UI; the core spawns `claude` with stream-json and no `--print`, through the `AgentAdapter` trait with a first Claude implementation that handles message deltas only; Romain picks a folder with a native picker, sends one message and sees the reply stream in."
+verify = "On a built app, Romain picks a folder, sends \"hello\" and sees the reply stream in. A test confirms `-p` is never passed."
+covers = ["R1"]
+after = [1, 2, 3]
+hitl = true
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Adapter: typed events with unknown events kept"
+description = "Extends the Claude implementation of the `AgentAdapter` trait (message deltas only in the tracer) to every typed event, fills in its capability set, adds outbound control requests (`get_usage`, `get_context_usage`) and their responses, and keeps unknown events without failing."
+verify = "A test replays the captures in `docs/spikes/protocol-2026-12-03/` and emits the expected typed events; an injected unknown event is kept and ignored; and a `FakeAgent` adapter with a different event shape drives the chat UI in a test with no Claude-specific text."
+covers = ["R1", "R2"]
+after = [4]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Settings store with live reload"
+description = "Loads a typed settings object in layers: built-in defaults, then `settings.json`, then `local.json` (machine-specific values and per-Mac overrides); reloads when Romain edits either file by hand. The project layer is added in epic 8 (story 8.8)."
+verify = "A test shows defaults load with no file, a hand edit changes the value live, `local.json` overrides `settings.json`, and an invalid file keeps the last good values with a notice."
+covers = ["R2"]
+after = [3, 4]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Compact tool calls and inline diffs"
+description = "Renders reads and searches on one line, edits as an inline diff, and Bash as the command plus the output tail."
+verify = "In a recorded session, a read shows one line, an edit shows a diff, and a Bash call shows its command and the last lines of output."
+covers = ["R2"]
+after = [5]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Timestamps, thinking rows and dividers"
+description = "Shows a muted timestamp on every entry, thinking blocks per the setting (hidden, timer row, expanded) and divider lines for compaction and `/clear`."
+verify = "Each thinking setting renders as specified; `/compact` and `/clear` replay as dividers; every entry has a timestamp."
+covers = ["R2"]
+after = [5, 6]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Approve and deny permission requests"
+description = "Starts the agent with the permission-prompt tool on stdio, shows Approve and Deny under the diff only when the CLI asks, and offers the CLI's \"allow edits for this session\" suggestion."
+verify = "In default mode, a Write shows buttons and obeys the choice; in auto mode no buttons appear."
+covers = ["R3"]
+after = [5, 7]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 13
+type = "spike"
+title = "Spike: show past messages after a restart"
+description = "Finds out how to rebuild a conversation's earlier messages when Halter reopens: whether `--resume` replays them on the stream, or whether the CLI's transcript file must be read, and what it holds."
+verify = "A note with captures says which source works and what fields it gives; Romain reads it."
+covers = ["R1"]
+after = [4]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Resume sessions and handle a missing claude"
+description = "Stores the session ID per agent entry, resumes it on reopen and shows its earlier messages with the method spike 13 found; shows \"claude not found\" or \"signed out\" messages; shows \"Session ended\" with a Resume button when the process exits."
+verify = "After a restart the agent continues its conversation; with `claude` off the path, the message appears and no other controls do."
+covers = ["R1"]
+after = [3, 5, 13]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 11
+type = "story"
+title = "Clean copy"
+description = "Adds a copy button to every message and code block, and makes `⌘C` on a selection copy rendered text with no indentation."
+verify = "Copying a nested code block and a list pastes plain text with no leading indentation."
+covers = ["R4"]
+after = [7]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 12
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [4, 5, 6, 7, 8, 9, 10, 11, 13]
+hitl = false
+risk = "low"

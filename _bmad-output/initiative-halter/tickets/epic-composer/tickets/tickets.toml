@@ -1,0 +1,78 @@
+# epic-composer: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Native multiline input"
+description = "Replaces the tracer's plain field with a native multiline editor: dictation, spellcheck, click-to-place cursor; Return sends, Shift+Return adds a newline, and a setting swaps them."
+verify = "In the built app Romain dictates a line, fixes a typo by clicking, and the swap setting changes which key sends."
+covers = ["R1"]
+after = ["1.4", "1.6"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "story"
+title = "`@` file mentions"
+description = "Opens a fuzzy file picker on `@` in the project and inserts a chip."
+verify = "Typing `@` and a few letters lists matching project files; choosing one inserts a chip that is sent with the prompt."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Drop and paste files and images"
+description = "Attaches files and images dropped from Finder or pasted, shown as chips and sent to the agent."
+verify = "Dropping a PNG and a text file shows two chips, and the agent's reply shows it received both."
+covers = ["R1"]
+after = [1, 2]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Slash-command autocomplete"
+description = "Opens a popover on `/` listing the adapter's `commands` (for Claude: commands and skills from the init event) and leaves out terminal-only commands."
+verify = "`/` lists the init event's commands; `/doctor` is not offered; choosing `/context` inserts it."
+covers = ["R1"]
+after = [1, "1.5"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "spike"
+title = "Spike: switch permission mode and model mid-session"
+description = "Finds out whether the CLI lets Halter change permission mode and model on a live session or needs a restart with `--resume`."
+verify = "A short note records the working method, with a capture, and Romain reads it."
+covers = ["R1"]
+after = ["1.4"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Permission-mode and model switches"
+description = "Adds switches in the input area that apply the method the spike found."
+verify = "Changing the model shows in the next reply's init data; changing to auto mode removes approval buttons."
+covers = ["R1"]
+after = [5, 1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"

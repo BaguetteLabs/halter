@@ -1,0 +1,88 @@
+# Halter epics, in build order. `first usable` = epics 1 to 4 (PRD MVP scope).
+
+[[epic]]
+id = 1
+slug = "epic-agent-chat"
+title = "Chat with claude in a native window"
+description = "The app scaffold, Rust core and adapter exist, and Romain points Halter at a folder and chats with his installed claude in a native window: streamed replies, compact tool calls, timestamps, thinking, approvals and clean copy; reopening resumes the session. Entries are keyed to a folder here; the projects epic generalizes that."
+covers = ["R1", "R2", "R3", "R4"]
+
+[[epic]]
+id = 2
+slug = "epic-composer"
+title = "A real input box"
+description = "The input is a native multiline editor with @ mentions, file and image drop and paste, slash-command autocomplete, and permission-mode and model switches."
+covers = ["R5"]
+after = [{ epic = 1, needs = "a running agent entry to send input to" }]
+
+[[epic]]
+id = 3
+slug = "epic-projects"
+title = "Many projects, never the wrong one"
+description = "Romain adds several projects, each with a logo and color shown in the sidebar, input bar, focus ring and placeholder; entries show status dots; drafts stay with their project."
+covers = ["R6"]
+after = [{ epic = 1, needs = "agent entries and their status events" }, { epic = 2, needs = "the composer that carries the project bar, placeholder and drafts" }]
+
+[[epic]]
+id = 4
+slug = "epic-terminals"
+title = "Terminals that stay alive"
+description = "Romain opens real terminals in a project; they keep running when he switches entries and replay scrollback on return."
+covers = ["R7"]
+after = [{ epic = 3, needs = "sidebar entries" }]
+
+[[epic]]
+id = 5
+slug = "epic-files"
+title = "Read files next to the chat"
+description = "Romain browses a project's file tree and reads files with syntax coloring, folding and Markdown preview; paths in chat open in the viewer."
+covers = ["R8"]
+after = [{ epic = 3, needs = "sidebar entries and project context" }, { epic = 1, needs = "chat rendering of tool calls, for clickable paths" }, { epic = 2, needs = "the Rust file listing built for @ mentions" }]
+
+[[epic]]
+id = 6
+slug = "epic-subagents"
+title = "Subagents as panes"
+description = "Subagents show as one row in the chat and open in a right-hand pane per the setting."
+covers = ["R9"]
+after = [{ epic = 1, needs = "the adapter and chat rendering" }, { epic = 3, needs = "status dots" }]
+
+[[epic]]
+id = 7
+slug = "epic-status-and-changes"
+title = "See the state of the work"
+description = "The status bar shows git, context and usage meters; files an agent changed carry a recently-changed dot."
+covers = ["R10", "R11"]
+after = [{ epic = 5, needs = "the file tree for the changed-file dots" }, { epic = 1, needs = "the adapter and control requests" }]
+
+[[epic]]
+id = 8
+slug = "epic-themes-settings"
+title = "Make it yours"
+description = "Romain picks one of 11 themes and sets density, chat width and the other settings; they apply live and persist in settings.json. A project can carry its own halter.json, and settings sync across his Macs through iCloud Drive."
+covers = ["R12", "R16", "R17"]
+after = [{ epic = 3, needs = "the main UI the settings act on" }, { epic = 1, needs = "the settings store" }]
+
+[[epic]]
+id = 9
+slug = "epic-privacy"
+title = "Opt-in usage stats, fully explained"
+description = "A first-run screen and a Privacy page control opt-in Aptabase events; no event is sent before consent. The module exposes the build-time key hook that the release epic fills."
+covers = ["R13"]
+after = [{ epic = 8, needs = "the settings window that hosts the Privacy page" }, { epic = 1, needs = "the storage layout and settings schema" }]
+
+[[epic]]
+id = 11
+slug = "epic-vigie"
+title = "Vigie can focus the right conversation"
+description = "Vigie, the notch monitor, brings Halter to the front on the exact conversation, also with several agents running, and sees an agent as blocked when a permission request is waiting."
+covers = ["R14", "R15"]
+after = [{ epic = 4, needs = "terminal entries that carry the identity environment" }, { epic = 1, needs = "the adapter, permission requests and session ids" }, { epic = 3, needs = "entries and projects to select" }]
+
+[[epic]]
+id = 10
+slug = "epic-release"
+title = "Friends can install it"
+description = "A tagged release publishes a signed build on GitHub and a Homebrew cask, with the telemetry key injected at build time; on that installed build idle memory is under 300 MB with three projects and the window is usable within one second."
+covers = []
+after = [{ epic = 9, needs = "the telemetry module the build injects the key into" }, { epic = 11, needs = "the Vigie integration is part of the v0 build" }, { epic = 4, needs = "all v0 features present on the build" }, { epic = 6, needs = "all v0 features present on the build" }, { epic = 7, needs = "all v0 features present on the build" }]

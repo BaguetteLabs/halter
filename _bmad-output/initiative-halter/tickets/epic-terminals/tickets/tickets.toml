@@ -1,0 +1,67 @@
+# epic-terminals: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Tracer: a real terminal entry"
+description = "Adds a Terminal entry backed by a PTY and xterm.js with WebGL, in the project folder."
+verify = "Romain opens a terminal, runs `ls` and `vim`, resizes the window and the terminal follows."
+covers = ["R1"]
+after = ["3.1"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Alive on switch with scrollback replay"
+description = "Keeps the PTY running when the view is hidden, with a scrollback buffer replayed on return."
+verify = "A command printing a counter keeps counting while another entry is open, and the output is intact on return."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Running dot and exit state"
+description = "Shows a dot while a foreground process runs and \"Process exited (code)\" with restart on Return."
+verify = "A running `sleep` shows the dot; when it ends the dot clears; an exited shell shows the exit line."
+covers = ["R1"]
+after = [1, "3.3"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Search in output"
+description = "Adds `⌘F` search that reads the full session log, not only the live window."
+verify = "Searching a word printed 200,000 lines ago finds it and steps through every match."
+covers = ["R1"]
+after = [1, 6]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Full history on disk"
+description = "Writes each terminal's output to a session log file, keeps the last 50,000 lines live in xterm, and loads earlier output from the file when Romain scrolls back; the file is deleted when the session ends."
+verify = "After 1,000,000 printed lines memory stays near the baseline, and scrolling to the top shows line 1."
+covers = ["R1"]
+after = [1, 2]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 3, 4, 6]
+hitl = false
+risk = "low"

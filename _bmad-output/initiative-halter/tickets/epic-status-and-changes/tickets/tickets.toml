@@ -1,0 +1,67 @@
+# epic-status-and-changes: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Tracer: status bar with git"
+description = "Adds the status bar with the git branch and changed-file count from the `git` CLI."
+verify = "On a repo with two changed files the bar shows the branch and 2; on a non-repo it shows nothing."
+covers = ["R1"]
+after = ["1.4"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Context ring"
+description = "Shows the context ring from the `get_context_usage` control request."
+verify = "The ring matches `/context` for the same session."
+covers = ["R1"]
+after = [1, "1.5"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Usage meters"
+description = "Shows 5h, week and each model-scoped weekly meter from `get_usage`, colored by severity, with reset time on hover and \"–\" when unavailable."
+verify = "Meters match `/usage` for the same account."
+covers = ["R1"]
+after = [1, "1.5"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Recently-changed from agent events"
+description = "Collects files the agent changed from Edit and Write events, per project, since app launch."
+verify = "After an agent edits two files, both are in the project's changed set with the agent's name."
+covers = ["R2"]
+after = ["1.5", "1.7"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "File watcher and tree dots"
+description = "Adds a `notify` watcher per project, merges its events into the set, and shows dots with a tooltip in the file tree."
+verify = "In a project that auto-commits, a changed file shows a dot; the tooltip names the agent."
+covers = ["R2"]
+after = [4, "5.1"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 3, 4, 5]
+hitl = false
+risk = "low"

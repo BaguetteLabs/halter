@@ -1,0 +1,111 @@
+# epic-themes-settings: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Tracer: theme engine with Halter Dark and Light"
+description = "Builds the CSS-variable theme layer with Halter Dark and Light following system appearance."
+verify = "Switching macOS appearance switches the theme; every color comes from a variable."
+covers = ["R1"]
+after = ["1.6", "3.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "The other nine themes"
+description = "Adds One Dark, Dracula, Solarized Dark and Light, Nord, Gruvbox Dark, Tokyo Night, Catppuccin Mocha and GitHub Light."
+verify = "Each theme renders the surfaces that exist (chat, sidebar, input) with the same role tokens; later epics take their colors from the theme variables."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Settings window"
+description = "Adds a settings window (`⌘,`) with theme, density, chat width, subagent panes, thinking and the Return-sends swap."
+verify = "Changing each control changes `settings.json` and the UI live."
+covers = ["R1"]
+after = [1, "1.6"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Density and chat width"
+description = "Applies compact or comfortable density and full or 760px chat width live."
+verify = "Switching density changes row height and font size as in `DESIGN.md`; chat width centers the column."
+covers = ["R1"]
+after = [3]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Sidebar vibrancy"
+description = "Applies native vibrancy to the sidebar in Halter Dark and Light, opaque in other themes."
+verify = "The sidebar shows vibrancy over the desktop in the two Halter themes only."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Replace approximate palettes with official values"
+description = "Checks each of the nine themes against its official palette and corrects the values."
+verify = "Each theme's values match its official source, with the source noted."
+covers = ["R1"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Project config file"
+description = "Reads an optional `halter.json` at a project's root, applies only the allowed identity and presentation keys over the user's settings for that project, watches it live, ignores anything else with a notice, and adds a menu action \"Create halter.json\" that writes one on request."
+verify = "A `halter.json` with a theme and chat width changes that project only; a file with a program path or permission mode is ignored with a notice; an invalid file is ignored and never overwritten."
+covers = ["R2"]
+after = [3, "1.6", "3.4"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 9
+type = "story"
+title = "iCloud sync of settings"
+description = "Adds a Sync toggle that moves `settings.json` to iCloud Drive (`Halter`, or `Halter Dev` for dev builds), keeps `local.json` and projects on each Mac, keeps the last values while a file downloads, resolves conflict copies by newest-wins with a backup, and shows \"Unavailable: iCloud Drive is off\" when it is off."
+verify = "On two simulated folders a change in one is applied by the other; a placeholder file keeps the last values until it downloads; a conflict copy leaves the newest file and a backup."
+covers = ["R3"]
+after = [3, "1.6"]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Two-Mac sync check"
+description = "Romain checks sync on two Macs signed in to the same Apple Account: turning it on, a theme change appearing on the second Mac, machine-specific values staying put, and turning it off."
+verify = "A short checklist is filled in on two Macs, and failures become new stories."
+covers = ["R3"]
+after = [9]
+hitl = true
+risk = "medium"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 3, 4, 5, 6, 8, 9, 10]
+hitl = false
+risk = "low"

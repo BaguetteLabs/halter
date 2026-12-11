@@ -1,0 +1,78 @@
+# epic-projects: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Tracer: sidebar with added projects"
+description = "Adds a sidebar with project rows and agent entries, adds a project with a file picker, and persists them in `projects.json`. Defines the entry-kind model (agent, terminal, files) that later epics plug into; an agent entry carries its `agent_kind`."
+verify = "Romain adds two folders, quits and reopens Halter, and both projects and their agent entries are there."
+covers = ["R1"]
+after = ["1.3", "1.4"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Several agents per project"
+description = "Lets a project hold several agent entries, each with its own session."
+verify = "Two agent entries in one project run different conversations and resume separately."
+covers = ["R1"]
+after = [1, "1.10"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Status dots"
+description = "Shows idle, running and amber pulsing waiting dots on each entry and on the project row, with a still ring under Reduce Motion."
+verify = "A running agent shows green; a pending approval shows amber on the entry even when another project is open."
+covers = ["R1"]
+after = [2, "1.5", "1.9"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Project logo and color"
+description = "Finds a logo in the project, derives a color from it, and lets Romain override both by right-click \"Customize…\"."
+verify = "A project with an icon gets that icon and a matching color; a project without one gets its initial on a color; an override persists."
+covers = ["R1"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Identity where Romain types"
+description = "Shows the project's name and color in the bar above the input, the focus ring and the placeholder."
+verify = "In the themes that exist, the input shows the project name and color; two projects look different at a glance."
+covers = ["R1"]
+after = [4, "2.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Drafts per project and entry"
+description = "Saves unsent text per project and entry and restores it."
+verify = "Text typed in project A stays when Romain opens project B and returns; it survives a restart."
+covers = ["R1"]
+after = [2, "2.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"

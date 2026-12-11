@@ -1,0 +1,67 @@
+# epic-privacy: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Tracer: event list that documents itself"
+description = "Defines the telemetry events in one Rust enum with name, fixed properties and purpose, and generates `TELEMETRY.md` from it."
+verify = "A test fails when an event has no description; `TELEMETRY.md` lists every event."
+covers = ["R1"]
+after = ["1.3"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Send events to Aptabase only with consent"
+description = "Wires the Aptabase Tauri plugin with the app key and URL from the build (`option_env!`); nothing is sent without consent or without a key."
+verify = "With no key or no consent, a network trace shows no event; with both, one test event arrives on Romain's server."
+covers = ["R1"]
+after = [1]
+hitl = true
+risk = "high"
+
+[[entry]]
+id = 3
+type = "story"
+title = "First-run screen"
+description = "Shows an equal-weight Yes and No screen on first launch."
+verify = "On a clean profile the screen appears once, both buttons look the same, and the choice is stored."
+covers = ["R1"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Privacy page"
+description = "Adds a Privacy page in Settings with the toggle, every event and its purpose, and a live recently-sent log."
+verify = "Turning the toggle off stops events; the log shows what was sent; the page text comes from the event enum."
+covers = ["R1"]
+after = [2, "8.3"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Emit the draft events"
+description = "Emits `app_launched`, `entry_opened`, `settings_changed`, `theme_selected`, `feature_used` and `error_occurred` with properties from fixed lists."
+verify = "A test checks each event's properties against its list; no free text can be sent."
+covers = ["R1"]
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 3, 4, 5]
+hitl = false
+risk = "low"

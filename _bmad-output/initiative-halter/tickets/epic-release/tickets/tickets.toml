@@ -1,0 +1,89 @@
+# epic-release: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Decide macOS versions and signing"
+description = "Settles the minimum macOS version and whether releases are signed and notarized (OQ-8)."
+verify = "A short note records both decisions, and Romain approves it."
+covers = ["R1"]
+after = []
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Release build on a tag"
+description = "Adds a GitHub Actions workflow that builds the macOS app on a version tag, attaches it to a release, and injects the telemetry key from a secret. Signing is the next story."
+verify = "Pushing a tag produces a release with a downloadable app; a fork's build contains no key."
+covers = ["R1", "R4"]
+after = [1, "9.2", "epic-terminals", "epic-subagents", "epic-status-and-changes", "epic-vigie"]
+hitl = true
+risk = "high"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Sign and notarize the build"
+description = "Signs and notarizes the release build as decided in story 1, or documents the right-click-open steps if Romain chooses not to sign."
+verify = "On a clean Mac the downloaded app opens without a Gatekeeper block (signed) or the README steps open it (unsigned)."
+covers = ["R1"]
+after = [1, 2]
+hitl = true
+risk = "high"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Homebrew cask"
+description = "Publishes a Homebrew cask in a tap that installs the release."
+verify = "`brew install --cask` on a clean Mac installs and opens Halter."
+covers = ["R2"]
+after = [2, 7]
+hitl = true
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Check the budgets on the installed build"
+description = "Measures idle memory with three projects and time to a usable window on the installed build."
+verify = "Memory is under 300 MB and the window is usable within one second, with the numbers recorded."
+covers = ["R3"]
+after = [2]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "README and install guide"
+description = "Writes the README: what Halter is, GPLv3 with Baguette Labs as the copyright holder, install steps, and what Aptabase collects when users opt in."
+verify = "A friend follows the README on a clean Mac and installs Halter."
+covers = ["R2"]
+after = [3, "9.1"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Run the PRD checks on the release build"
+description = "Walks the checks of FR-1 to FR-30 and SM-1 to SM-3 setup against the installed release build and records the result."
+verify = "A checklist of all 30 FR checks is filled in on the installed build, with failures turned into new stories."
+covers = ["R1", "R3"]
+after = [3, 4]
+hitl = true
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 7, 3, 4, 5, 8]
+hitl = false
+risk = "low"

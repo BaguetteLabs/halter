@@ -1,0 +1,78 @@
+# epic-vigie: stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Tracer: identify every session to its host"
+description = "Starts each `claude` Halter runs, and each shell in a Halter terminal, with `TERM_PROGRAM=Halter`, `TERM_PROGRAM_VERSION`, `HALTER_ENTRY_ID` and `HALTER_AGENT`, and never disables the user's hooks."
+verify = "A hook script run by an agent and `env` run in a Halter terminal both print the three variables, and the user's own hooks still fire."
+covers = ["R1"]
+after = ["1.4", "4.1", "3.2"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Track the session id of every entry"
+description = "Keeps a map from each agent entry to its current Claude `session_id`, updated on init, resume, `/clear` and compaction, with lookup by session id."
+verify = "In a replay of the captures and a live `/clear` and resume, the map always returns the entry for the session id reported by hooks."
+covers = ["R1"]
+after = [1, "1.5", "3.2"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "The focus URL"
+description = "Registers the `halter://` scheme and handles `halter://focus?entry=..&session=..&cwd=..`: brings the window to the front and shows the entry, resolving entry, then session, then project folder, then just the app, and never changes an agent."
+verify = "Running `open 'halter://focus?...'` from a shell shows the right entry in the running app and after a cold launch; an unknown target only activates the app."
+covers = ["R1"]
+after = [2, "3.1"]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Run the user's Notification hooks on a permission request"
+description = "On a permission request, reads the `Notification` hooks from the user's Claude settings (user, project and local), and runs each matching command with a `permission_prompt` payload on stdin (session id, folder, hook event name, notification type, message) in Halter's environment; honors matcher and timeout, skips when hooks are disabled, and never delays or breaks the approval flow."
+verify = "With a stub `Notification` hook in a test project, a permission request runs it once with the expected payload; with no hooks nothing happens; a failing or slow hook does not delay Approve and Deny."
+covers = ["R2"]
+after = [1, "1.9"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Publish the integration guide"
+description = "Writes `docs/integrate-with-halter.md` in the Halter repository, for authors of notch and monitor apps: the environment, the focus URL, the replayed notification hooks, and test commands; Romain builds the Vigie-side `HalterAdapter` from it."
+verify = "The guide matches the behavior built in stories 1 to 4, and Romain builds the Vigie adapter from it without asking for missing details."
+covers = ["R1", "R2"]
+after = [1, 2, 3, 4]
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "End-to-end check with Vigie"
+description = "Runs Halter and Vigie together with two projects and two agents, including a blocked agent."
+verify = "From Vigie, each agent's focus action shows the right conversation, a blocked agent appears as blocked, and the result is written down."
+covers = ["R1", "R2"]
+after = [5]
+hitl = true
+risk = "medium"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"

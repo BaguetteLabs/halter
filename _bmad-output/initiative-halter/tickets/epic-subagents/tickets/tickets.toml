@@ -1,0 +1,67 @@
+# epic-subagents: stories in build order. Tracer first (after any hitl decisions), then the least certain. Sweep last.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Tracer: subagent row in the chat"
+description = "Shows one row per subagent in the main thread from the `task_started`, `task_progress` and `task_notification` events."
+verify = "Replaying the spike capture shows one row with its description, a running dot, and a completed summary."
+covers = ["R1"]
+after = ["1.5", "1.7"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "spike"
+title = "Spike: parallel and nested subagents"
+description = "Tests the CLI with two parallel subagents and a subagent that spawns one, to see how `parent_tool_use_id` and `task_*` events behave."
+verify = "A note and captures describe the event shapes; Romain reads it."
+covers = ["R1"]
+after = ["1.4"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Subagent pane"
+description = "Shows a right-hand pane with the subagent's messages, routed by `parent_tool_use_id`."
+verify = "Clicking a row opens a pane that shows only that subagent's tool calls and text."
+covers = ["R1"]
+after = [1, 2]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Pane setting"
+description = "Opens the pane hidden, on click (default) or automatically per the setting."
+verify = "Each setting value behaves as described, shown with a replayed capture."
+covers = ["R1"]
+after = [3, "1.6"]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Idle only after the subagent finishes"
+description = "Keeps the agent entry running until every subagent's `task_notification` arrives, even if the turn's result came first."
+verify = "In a capture where `result` precedes `task_notification`, the dot stays green until the notification."
+covers = ["R1"]
+after = [1, "3.3"]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, from plans and review findings this epic deferred."
+verify = "The deferred cleanup list is empty and all tests pass."
+covers = []
+after = [1, 2, 3, 4, 5]
+hitl = false
+risk = "low"
