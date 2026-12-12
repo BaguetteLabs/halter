@@ -1,0 +1,13 @@
+:root { color-scheme: light dark; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+body { margin: 0; }
+.app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+header, footer { display: flex; gap: 8px; padding: 10px 14px; align-items: center; }
+header { border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+footer { border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); align-items: flex-end; }
+.folder { opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat { overflow: auto; padding: 14px; }
+.chat p { margin: 0 0 10px; white-space: pre-wrap; max-width: 80ch; }
+.chat .user { font-weight: 600; }
+.chat .note { opacity: .65; font-style: italic; }
+textarea { flex: 1; resize: none; min-height: 3.2em; font: inherit; padding: 8px; border-radius: 8px; }
+button { font: inherit; padding: 6px 12px; border-radius: 8px; }
