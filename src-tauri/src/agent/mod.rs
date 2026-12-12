@@ -2,6 +2,8 @@
 //! typed events below. Only an adapter reads or writes an agent's own protocol (RULE-12).
 
 pub mod claude;
+#[cfg(test)]
+pub mod fake;
 
 use serde::Serialize;
 use std::path::PathBuf;
@@ -25,22 +27,64 @@ pub struct AgentCapabilities {
     pub partial_streaming: bool,
 }
 
-/// Typed events Halter's UI receives. Unknown input becomes `Unknown`, never an error.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CommandInfo {
+    pub name: String,
+    pub description: Option<String>,
+    /// True for commands that only work in a terminal session.
+    pub terminal_only: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LimitWindow {
+    pub name: String,
+    /// 0 to 100.
+    pub utilization: f64,
+    pub resets_at: Option<String>,
+}
+
+/// Typed events Halter's UI receives (adapter-event-model.md). Unknown input becomes
+/// `Unknown`, never an error. Agent-specific fields stay inside the adapter.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AgentEvent {
-    SessionStarted { session_id: String, model: Option<String>, cwd: Option<String>, version: Option<String> },
+    SessionStarted {
+        session_id: String,
+        model: Option<String>,
+        permission_mode: Option<String>,
+        cwd: Option<String>,
+        version: Option<String>,
+        commands: Vec<CommandInfo>,
+    },
+    CommandsChanged { commands: Vec<CommandInfo> },
     /// A piece of the reply text, while it streams.
     TextDelta { text: String, parent_tool_use_id: Option<String> },
     /// A whole assistant text block. Replaces the deltas that built it.
     AssistantText { text: String, parent_tool_use_id: Option<String> },
+    /// The text may be empty: the agent can hide its thinking.
+    AssistantThinking { text: String, parent_tool_use_id: Option<String> },
+    ThinkingProgress { estimated_tokens: u64 },
     ToolCall { tool_use_id: String, name: String, input: serde_json::Value, parent_tool_use_id: Option<String> },
+    ToolResult { tool_use_id: String, content: serde_json::Value, is_error: bool, parent_tool_use_id: Option<String> },
+    UserEcho { text: String, parent_tool_use_id: Option<String> },
     TurnResult { is_error: bool, stop_reason: Option<String>, cost_usd: Option<f64> },
-    /// The tracer cannot approve yet, so it denies and says so (story 1.9 replaces this).
+    CompactBoundary { trigger: Option<String>, pre_tokens: Option<u64>, post_tokens: Option<u64> },
+    ConversationReset,
+    SubagentStarted { task_id: String, tool_use_id: Option<String>, description: Option<String>, subagent_type: Option<String> },
+    SubagentProgress { task_id: String, description: Option<String>, status: Option<String> },
+    SubagentFinished { task_id: String, status: Option<String>, summary: Option<String> },
+    RateLimit { windows: Vec<LimitWindow> },
+    UsageReport { windows: Vec<LimitWindow> },
+    ContextReport { used_tokens: u64, max_tokens: u64 },
+    /// Until story 1.9 the Claude adapter denies tool requests and says so.
     PermissionAutoDenied { tool_name: String },
     AgentExited { code: Option<i32> },
     Unknown { r#type: String, subtype: Option<String> },
 }
+
+/// What a session can be asked for besides a message.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ReportKind { Usage, Context }
 
 #[derive(Debug, thiserror::Error)]
 pub enum AgentError {
@@ -50,6 +94,8 @@ pub enum AgentError {
     Start(String),
     #[error("the agent is not running")]
     NotRunning,
+    #[error("this agent does not support that")]
+    Unsupported,
 }
 
 pub struct StartOptions {
@@ -71,4 +117,6 @@ pub trait AgentAdapter: Send + Sync {
 #[async_trait::async_trait]
 pub trait AgentSession: Send + Sync {
     async fn send(&self, text: &str) -> Result<(), AgentError>;
+    /// Asks for a report; the answer arrives as a `UsageReport` or `ContextReport` event.
+    async fn request(&self, kind: ReportKind) -> Result<(), AgentError>;
 }

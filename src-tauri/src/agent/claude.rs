@@ -3,6 +3,7 @@
 
 use super::*;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::Arc;
@@ -46,15 +47,55 @@ pub fn find_binary(explicit: Option<&Path>) -> Option<std::path::PathBuf> {
     dirs.into_iter().map(|d| d.join("claude")).find(|p| p.is_file())
 }
 
-/// What one output line gives: events for the UI, and maybe a line to write back.
+/// What one output line gives: events for the UI, maybe a line to write back, and maybe the
+/// answer to a request the session sent (matched by its id in the session loop).
 #[derive(Debug, Default)]
 pub struct Parsed {
     pub events: Vec<AgentEvent>,
     pub reply: Option<Value>,
+    pub control_response: Option<(String, Value)>,
 }
 
 fn s(v: &Value, k: &str) -> Option<String> {
     v.get(k).and_then(Value::as_str).map(str::to_string)
+}
+
+fn u(v: &Value, k: &str) -> Option<u64> {
+    v.get(k).and_then(Value::as_u64)
+}
+
+fn commands_from(v: &Value, terminal_only: &[String]) -> Vec<CommandInfo> {
+    let Some(list) = v.as_array() else { return Vec::new() };
+    list.iter()
+        .filter_map(|c| match c {
+            Value::String(name) => Some(CommandInfo { name: name.clone(), description: None, terminal_only: terminal_only.contains(name) }),
+            Value::Object(_) => {
+                let name = s(c, "name")?;
+                Some(CommandInfo { terminal_only: terminal_only.contains(&name), description: s(c, "description"), name })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn windows_from_rate_limits(r: &Value) -> Vec<LimitWindow> {
+    let mut out = Vec::new();
+    if let Some(map) = r.as_object() {
+        for (name, w) in map {
+            if let Some(util) = w.get("utilization").and_then(Value::as_f64) {
+                out.push(LimitWindow { name: name.clone(), utilization: util, resets_at: s(w, "resets_at") });
+            }
+        }
+    }
+    if let Some(list) = r.get("model_scoped").and_then(Value::as_array) {
+        // `model_scoped` is a list, so the loop above skipped it.
+        for w in list {
+            if let (Some(name), Some(util)) = (s(w, "display_name"), w.get("utilization").and_then(Value::as_f64)) {
+                out.push(LimitWindow { name, utilization: util, resets_at: s(w, "resets_at") });
+            }
+        }
+    }
+    out
 }
 
 /// Reads one line defensively: a missing field gives a default, an unknown shape gives `Unknown`.
@@ -67,11 +108,56 @@ pub fn parse_line(line: &str) -> Parsed {
     let parent = s(&v, "parent_tool_use_id");
     let mut out = Parsed::default();
     match (ty.as_str(), sub.as_deref()) {
-        ("system", Some("init")) => out.events.push(AgentEvent::SessionStarted {
-            session_id: s(&v, "session_id").unwrap_or_default(),
-            model: s(&v, "model"),
-            cwd: s(&v, "cwd"),
-            version: s(&v, "claude_code_version"),
+        ("system", Some("init")) => {
+            let terminal_only: Vec<String> = v
+                .get("terminal_slash_commands")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            out.events.push(AgentEvent::SessionStarted {
+                session_id: s(&v, "session_id").unwrap_or_default(),
+                model: s(&v, "model"),
+                permission_mode: s(&v, "permissionMode"),
+                cwd: s(&v, "cwd"),
+                version: s(&v, "claude_code_version"),
+                commands: commands_from(v.get("slash_commands").unwrap_or(&Value::Null), &terminal_only),
+            });
+        }
+        ("system", Some("commands_changed")) => out.events.push(AgentEvent::CommandsChanged {
+            commands: commands_from(v.get("commands").unwrap_or(&Value::Null), &[]),
+        }),
+        ("system", Some("thinking_tokens")) => out.events.push(AgentEvent::ThinkingProgress {
+            estimated_tokens: u(&v, "estimated_tokens").unwrap_or(0),
+        }),
+        ("system", Some("compact_boundary")) => {
+            let m = v.get("compact_metadata").unwrap_or(&v);
+            out.events.push(AgentEvent::CompactBoundary {
+                trigger: s(m, "trigger"),
+                pre_tokens: u(m, "pre_tokens"),
+                post_tokens: u(m, "post_tokens"),
+            });
+        }
+        ("system", Some("conversation_reset")) => out.events.push(AgentEvent::ConversationReset),
+        ("system", Some("task_started")) => out.events.push(AgentEvent::SubagentStarted {
+            task_id: s(&v, "task_id").unwrap_or_default(),
+            tool_use_id: s(&v, "tool_use_id"),
+            description: s(&v, "description"),
+            subagent_type: s(&v, "subagent_type"),
+        }),
+        ("system", Some("task_progress")) => out.events.push(AgentEvent::SubagentProgress {
+            task_id: s(&v, "task_id").unwrap_or_default(),
+            description: s(&v, "description"),
+            status: None,
+        }),
+        ("system", Some("task_updated")) => out.events.push(AgentEvent::SubagentProgress {
+            task_id: s(&v, "task_id").unwrap_or_default(),
+            description: None,
+            status: v.pointer("/patch/status").and_then(Value::as_str).map(str::to_string),
+        }),
+        ("system", Some("task_notification")) => out.events.push(AgentEvent::SubagentFinished {
+            task_id: s(&v, "task_id").unwrap_or_default(),
+            status: s(&v, "status"),
+            summary: s(&v, "summary"),
         }),
         ("stream_event", _) => {
             let e = v.get("event").cloned().unwrap_or(Value::Null);
@@ -92,6 +178,10 @@ pub fn parse_line(line: &str) -> Parsed {
                             out.events.push(AgentEvent::AssistantText { text, parent_tool_use_id: parent.clone() });
                         }
                     }
+                    Some("thinking") => out.events.push(AgentEvent::AssistantThinking {
+                        text: s(&b, "thinking").unwrap_or_default(),
+                        parent_tool_use_id: parent.clone(),
+                    }),
                     Some("tool_use") => out.events.push(AgentEvent::ToolCall {
                         tool_use_id: s(&b, "id").unwrap_or_default(),
                         name: s(&b, "name").unwrap_or_default(),
@@ -102,15 +192,54 @@ pub fn parse_line(line: &str) -> Parsed {
                 }
             }
         }
+        ("user", _) => {
+            let content = v.pointer("/message/content").cloned().unwrap_or(Value::Null);
+            match content {
+                Value::String(text) => out.events.push(AgentEvent::UserEcho { text, parent_tool_use_id: parent }),
+                Value::Array(blocks) => {
+                    for b in blocks {
+                        match b.get("type").and_then(Value::as_str) {
+                            Some("tool_result") => out.events.push(AgentEvent::ToolResult {
+                                tool_use_id: s(&b, "tool_use_id").unwrap_or_default(),
+                                content: b.get("content").cloned().unwrap_or(Value::Null),
+                                is_error: b.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+                                parent_tool_use_id: parent.clone(),
+                            }),
+                            Some("text") => {
+                                if let Some(text) = s(&b, "text") {
+                                    out.events.push(AgentEvent::UserEcho { text, parent_tool_use_id: parent.clone() });
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         ("result", _) => out.events.push(AgentEvent::TurnResult {
             is_error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
             stop_reason: s(&v, "stop_reason"),
             cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
         }),
+        ("rate_limit_event", _) => {
+            let info = v.get("rate_limit_info").unwrap_or(&Value::Null);
+            let windows = info
+                .get("unifiedWindows")
+                .and_then(Value::as_object)
+                .map(|m| {
+                    m.iter()
+                        // The stream gives 0 to 1; reports give 0 to 100. Halter uses 0 to 100.
+                        .filter_map(|(k, w)| Some(LimitWindow { name: k.clone(), utilization: w.get("utilization")?.as_f64()? * 100.0, resets_at: None }))
+                        .collect()
+                })
+                .unwrap_or_default();
+            out.events.push(AgentEvent::RateLimit { windows });
+        }
         ("control_request", _) => {
             let req = v.get("request").cloned().unwrap_or(Value::Null);
             if req.get("subtype").and_then(Value::as_str) == Some("can_use_tool") {
-                // Tracer only: deny. Story 1.9 asks the user instead.
+                // Until story 1.9 asks the user, deny.
                 let tool_name = s(&req, "tool_name").unwrap_or_default();
                 out.reply = Some(json!({
                     "type": "control_response",
@@ -123,11 +252,30 @@ pub fn parse_line(line: &str) -> Parsed {
                 out.events.push(AgentEvent::PermissionAutoDenied { tool_name });
             }
         }
-        // Hooks, status, commands and everything else are kept out of the chat for now.
-        ("system", _) | ("user", _) | ("rate_limit_event", _) | ("control_response", _) => {}
+        ("control_response", _) => {
+            let r = v.get("response").cloned().unwrap_or(Value::Null);
+            if let Some(id) = s(&r, "request_id") {
+                out.control_response = Some((id, r.get("response").cloned().unwrap_or(Value::Null)));
+            }
+        }
+        // Hooks, status and other system lines stay out of the chat in v0.
+        ("system", Some("hook_started" | "hook_response" | "status" | "background_tasks_changed")) => {}
         _ => out.events.push(AgentEvent::Unknown { r#type: ty, subtype: sub }),
     }
     out
+}
+
+/// Turns the answer to a report request into a typed event.
+pub fn report_event(kind: ReportKind, body: &Value) -> AgentEvent {
+    match kind {
+        ReportKind::Usage => AgentEvent::UsageReport {
+            windows: body.get("rate_limits").map(windows_from_rate_limits).unwrap_or_default(),
+        },
+        ReportKind::Context => AgentEvent::ContextReport {
+            used_tokens: u(body, "totalTokens").unwrap_or(0),
+            max_tokens: u(body, "maxTokens").unwrap_or(0),
+        },
+    }
 }
 
 /// The line that sends one user message.
@@ -135,19 +283,39 @@ pub fn user_message_line(text: &str) -> String {
     json!({ "type": "user", "message": { "role": "user", "content": text } }).to_string()
 }
 
+/// The line that asks for a usage or context report.
+pub fn report_request_line(id: &str, kind: ReportKind) -> String {
+    let subtype = match kind { ReportKind::Usage => "get_usage", ReportKind::Context => "get_context_usage" };
+    json!({ "type": "control_request", "request_id": id, "request": { "subtype": subtype } }).to_string()
+}
+
+type Pending = Arc<Mutex<HashMap<String, ReportKind>>>;
+
 struct ClaudeSession {
     stdin: Arc<Mutex<ChildStdin>>,
+    pending: Pending,
     _child: Arc<Mutex<Child>>,
+}
+
+impl ClaudeSession {
+    async fn write_line(&self, mut line: String) -> Result<(), AgentError> {
+        line.push('\n');
+        let mut stdin = self.stdin.lock().await;
+        stdin.write_all(line.as_bytes()).await.map_err(|_| AgentError::NotRunning)?;
+        stdin.flush().await.map_err(|_| AgentError::NotRunning)
+    }
 }
 
 #[async_trait::async_trait]
 impl AgentSession for ClaudeSession {
     async fn send(&self, text: &str) -> Result<(), AgentError> {
-        let mut stdin = self.stdin.lock().await;
-        let mut line = user_message_line(text);
-        line.push('\n');
-        stdin.write_all(line.as_bytes()).await.map_err(|_| AgentError::NotRunning)?;
-        stdin.flush().await.map_err(|_| AgentError::NotRunning)
+        self.write_line(user_message_line(text)).await
+    }
+
+    async fn request(&self, kind: ReportKind) -> Result<(), AgentError> {
+        let id = uuid::Uuid::new_v4().to_string();
+        self.pending.lock().await.insert(id.clone(), kind);
+        self.write_line(report_request_line(&id, kind)).await
     }
 }
 
@@ -156,7 +324,21 @@ impl AgentAdapter for ClaudeAdapter {
     fn kind(&self) -> &'static str { "claude" }
     fn display_name(&self) -> &'static str { "Claude Code" }
     fn capabilities(&self) -> AgentCapabilities {
-        AgentCapabilities { partial_streaming: true, ..Default::default() }
+        AgentCapabilities {
+            // Permission prompts work on the wire (spike 2026-12-03) but the UI comes with story 1.9.
+            permission_prompts: false,
+            subagents: true,
+            thinking: true,
+            usage_meters: true,
+            context_report: true,
+            commands: true,
+            resume: true,
+            model_switch: true,
+            mode_switch: true,
+            attachments: true,
+            hooks_replay: true,
+            partial_streaming: true,
+        }
     }
 
     async fn start(&self, opts: StartOptions, events: mpsc::UnboundedSender<AgentEvent>) -> Result<Box<dyn AgentSession>, AgentError> {
@@ -173,8 +355,9 @@ impl AgentAdapter for ClaudeAdapter {
         let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or(AgentError::NotRunning)?));
         let stdout = child.stdout.take().ok_or(AgentError::NotRunning)?;
         let child = Arc::new(Mutex::new(child));
+        let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
 
-        let (stdin_r, child_r) = (stdin.clone(), child.clone());
+        let (stdin_r, child_r, pending_r) = (stdin.clone(), child.clone(), pending.clone());
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -184,6 +367,11 @@ impl AgentAdapter for ClaudeAdapter {
                     let _ = w.write_all(format!("{reply}\n").as_bytes()).await;
                     let _ = w.flush().await;
                 }
+                if let Some((id, body)) = parsed.control_response {
+                    if let Some(kind) = pending_r.lock().await.remove(&id) {
+                        if events.send(report_event(kind, &body)).is_err() { return; }
+                    }
+                }
                 for ev in parsed.events {
                     if events.send(ev).is_err() { return; }
                 }
@@ -191,7 +379,7 @@ impl AgentAdapter for ClaudeAdapter {
             let code = child_r.lock().await.wait().await.ok().and_then(|s| s.code());
             let _ = events.send(AgentEvent::AgentExited { code });
         });
-        Ok(Box::new(ClaudeSession { stdin, _child: child }))
+        Ok(Box::new(ClaudeSession { stdin, pending, _child: child }))
     }
 }
 
@@ -237,5 +425,63 @@ mod tests {
         assert!(!l.contains('\n'));
         let v: Value = serde_json::from_str(&l).unwrap();
         assert_eq!(v["message"]["content"], "hi\nthere");
+    }
+
+    fn replay(raw: &str) -> Vec<AgentEvent> {
+        raw.lines().flat_map(|l| parse_line(l).events).collect()
+    }
+
+    #[test]
+    fn replays_the_subagent_capture() {
+        let ev = replay(include_str!("../../../docs/spikes/protocol-2026-12-03/out-sub2.jsonl"));
+        let has = |f: fn(&AgentEvent) -> bool| ev.iter().any(f);
+        assert!(has(|e| matches!(e, AgentEvent::SubagentStarted { subagent_type: Some(t), .. } if t == "Explore")));
+        assert!(has(|e| matches!(e, AgentEvent::SubagentProgress { .. })));
+        assert!(has(|e| matches!(e, AgentEvent::SubagentFinished { status: Some(s), .. } if s == "completed")));
+        assert!(has(|e| matches!(e, AgentEvent::ToolCall { .. })));
+        assert!(has(|e| matches!(e, AgentEvent::ToolResult { .. })));
+    }
+
+    #[test]
+    fn replays_the_permission_captures() {
+        for raw in [
+            include_str!("../../../docs/spikes/protocol-2026-12-03/out-perm-allow.jsonl"),
+            include_str!("../../../docs/spikes/protocol-2026-12-03/out-perm-deny.jsonl"),
+        ] {
+            let ev = replay(raw);
+            assert!(matches!(ev.first(), Some(AgentEvent::SessionStarted { session_id, .. }) if !session_id.is_empty()));
+            assert!(ev.iter().any(|e| matches!(e, AgentEvent::PermissionAutoDenied { tool_name } if tool_name == "Write")));
+            assert!(ev.iter().any(|e| matches!(e, AgentEvent::RateLimit { windows } if !windows.is_empty())));
+            assert!(ev.iter().any(|e| matches!(e, AgentEvent::TurnResult { .. })));
+        }
+    }
+
+    #[test]
+    fn an_injected_unknown_event_is_kept_and_ignored() {
+        let mut raw = include_str!("../../tests/fixtures/claude-2.1.346-hello.jsonl").to_string();
+        raw.push_str("{\"type\":\"from_the_future\",\"subtype\":\"x\",\"payload\":1}\n");
+        let ev = replay(&raw);
+        assert!(ev.iter().any(|e| matches!(e, AgentEvent::Unknown { r#type, .. } if r#type == "from_the_future")));
+        assert!(matches!(ev.first(), Some(AgentEvent::SessionStarted { .. })), "the rest still parses");
+    }
+
+    #[test]
+    fn thinking_and_progress_parse() {
+        let p = parse_line(r#"{"type":"system","subtype":"thinking_tokens","estimated_tokens":50}"#);
+        assert_eq!(p.events, vec![AgentEvent::ThinkingProgress { estimated_tokens: 50 }]);
+        let p = parse_line(r#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":""}]}}"#);
+        assert_eq!(p.events, vec![AgentEvent::AssistantThinking { text: String::new(), parent_tool_use_id: None }]);
+    }
+
+    #[test]
+    fn reports_become_typed_events() {
+        let usage = json!({"rate_limits":{"five_hour":{"utilization":8,"resets_at":"x"},"seven_day":{"utilization":6},"model_scoped":[{"display_name":"Fable","utilization":2}]}});
+        let AgentEvent::UsageReport { windows } = report_event(ReportKind::Usage, &usage) else { panic!() };
+        assert_eq!(windows.len(), 3);
+        assert!(windows.iter().any(|w| w.name == "Fable" && w.utilization == 2.0));
+        let ctx = json!({"totalTokens":17608,"maxTokens":1000000});
+        assert_eq!(report_event(ReportKind::Context, &ctx), AgentEvent::ContextReport { used_tokens: 17608, max_tokens: 1000000 });
+        let line: Value = serde_json::from_str(&report_request_line("a", ReportKind::Usage)).unwrap();
+        assert_eq!(line["request"]["subtype"], "get_usage");
     }
 }
