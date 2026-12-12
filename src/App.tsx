@@ -3,54 +3,23 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CommandError, EntryEvent } from "./agent";
-
-type Line = { id: number; role: "user" | "agent" | "note"; text: string };
+import { applyEvent, emptyChat, userSent, type Chat } from "./chat";
 
 export default function App() {
   const [folder, setFolder] = useState<string | null>(null);
   const [entry, setEntry] = useState<string | null>(null);
-  const [lines, setLines] = useState<Line[]>([]);
+  const [chat, setChat] = useState<Chat>(emptyChat());
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const nextId = useRef(1);
   const entryRef = useRef<string | null>(null);
-
-  const add = (role: Line["role"], text: string) =>
-    setLines((l) => [...l, { id: nextId.current++, role, text }]);
+  const { lines, busy } = chat;
 
   useEffect(() => {
     const un = listen<EntryEvent>("entry_event", ({ payload }) => {
       if (payload.entry_id !== entryRef.current) return;
-      const e = payload.event;
-      switch (e.kind) {
-        case "text_delta":
-          // Append to the open agent line, or open one.
-          setLines((l) => {
-            const last = l[l.length - 1];
-            if (last?.role === "agent") return [...l.slice(0, -1), { ...last, text: last.text + e.text }];
-            return [...l, { id: nextId.current++, role: "agent", text: e.text }];
-          });
-          break;
-        case "assistant_text":
-          // The whole block replaces the deltas that built it.
-          setLines((l) => {
-            const last = l[l.length - 1];
-            if (last?.role === "agent") return [...l.slice(0, -1), { ...last, text: e.text }];
-            return [...l, { id: nextId.current++, role: "agent", text: e.text }];
-          });
-          break;
-        case "turn_result":
-          setBusy(false);
-          break;
-        case "permission_auto_denied":
-          add("note", `Halter cannot approve ${e.tool_name} yet, so it was denied.`);
-          break;
-        case "agent_exited":
-          setBusy(false);
-          setEntry(null);
-          entryRef.current = null;
-          add("note", `The agent stopped${e.code === null ? "" : ` (code ${e.code})`}.`);
-          break;
+      setChat((c) => applyEvent(c, payload.event));
+      if (payload.event.kind === "agent_exited") {
+        setEntry(null);
+        entryRef.current = null;
       }
     });
     return () => void un.then((f) => f());
@@ -60,13 +29,13 @@ export default function App() {
     const dir = await open({ directory: true, multiple: false });
     if (typeof dir !== "string") return;
     setFolder(dir);
-    setLines([]);
+    setChat(emptyChat());
     try {
       const id = await invoke<string>("agent_start", { cwd: dir });
       entryRef.current = id;
       setEntry(id);
     } catch (err) {
-      add("note", (err as CommandError).message ?? String(err));
+      setChat((c) => ({ ...c, lines: [...c.lines, { id: c.nextId, role: "note", text: (err as CommandError).message ?? String(err) }], nextId: c.nextId + 1 }));
     }
   }
 
@@ -74,13 +43,11 @@ export default function App() {
     const text = draft.trim();
     if (!text || !entry || busy) return;
     setDraft("");
-    add("user", text);
-    setBusy(true);
+    setChat((c) => userSent(c, text));
     try {
       await invoke("agent_send", { entryId: entry, text });
     } catch (err) {
-      setBusy(false);
-      add("note", (err as CommandError).message ?? String(err));
+      setChat((c) => ({ ...c, busy: false, lines: [...c.lines, { id: c.nextId, role: "note", text: (err as CommandError).message ?? String(err) }], nextId: c.nextId + 1 }));
     }
   }
 
