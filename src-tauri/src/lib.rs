@@ -1,9 +1,10 @@
 pub mod agent;
+pub mod settings;
 
 use agent::{AgentAdapter, AgentError, AgentEvent, AgentSession, StartOptions, claude::ClaudeAdapter};
 use serde::Serialize;
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, mpsc};
 
 /// Live agent entries, keyed by entry id. The core owns every process (RULE-2).
@@ -63,12 +64,32 @@ async fn agent_send(entries: State<'_, Entries>, entry_id: String, text: String)
     session.send(&text).await.map_err(Into::into)
 }
 
+#[derive(Serialize, Clone)]
+struct SettingsView { settings: settings::Settings, notices: Vec<String> }
+
+#[tauri::command]
+fn settings_get(store: State<'_, Arc<settings::Store>>) -> SettingsView {
+    let (settings, notices) = store.get();
+    SettingsView { settings, notices }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Entries::default())
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send])
+        .setup(|app| {
+            let store = settings::Store::open(settings::root_dir());
+            let handle = app.handle().clone();
+            // The watcher lives as long as the app.
+            let watcher = settings::watch(store.clone(), move |settings, notices| {
+                let _ = handle.emit("settings_changed", SettingsView { settings, notices });
+            })?;
+            app.manage(watcher);
+            app.manage(store);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, settings_get])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }
