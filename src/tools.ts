@@ -8,7 +8,8 @@ export type ToolView =
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const rowsOf = (text: string, sign: "-" | "+"): DiffRow[] => (text === "" ? [] : text.split("\n").map((t) => ({ sign, text: t })));
+// A final newline ends the last line; it does not start a new empty one.
+const rowsOf = (text: string, sign: "-" | "+"): DiffRow[] => (text === "" ? [] : text.replace(/\n$/, "").split("\n").map((t) => ({ sign, text: t })));
 
 export function toolView(name: string, input: unknown): ToolView {
   const i = obj(input);

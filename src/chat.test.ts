@@ -55,6 +55,10 @@ describe("tool rows (story 1.7)", () => {
     expect(v).toEqual({ kind: "diff", path: "/a.ts", rows: [{ sign: "-", text: "a" }, { sign: "-", text: "b" }, { sign: "+", text: "c" }] });
   });
 
+  it("does not show an empty row for a final newline", () => {
+    expect(toolView("Write", { file_path: "/a", content: "hi\n" })).toEqual({ kind: "diff", path: "/a", rows: [{ sign: "+", text: "hi" }] });
+  });
+
   it("shows a command and the last lines of its output", () => {
     const out = Array.from({ length: 12 }, (_, n) => `line ${n + 1}`).join("\n");
     let c = applyEvent(emptyChat(), call("Bash", { command: "ls" }));
