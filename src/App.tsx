@@ -78,9 +78,19 @@ export default function App() {
     return () => void un.then((f) => f());
   }, []);
 
+  // Reopen the last folder on launch.
+  useEffect(() => {
+    void invoke<string | null>("last_folder_get").then((dir) => { if (dir) void begin(dir); });
+  }, []);
+
   async function pick() {
     const dir = await open({ directory: true, multiple: false });
     if (typeof dir !== "string") return;
+    void invoke("last_folder_set", { dir });
+    await begin(dir);
+  }
+
+  async function begin(dir: string) {
     setFolder(dir);
     setChat(emptyChat());
     try {

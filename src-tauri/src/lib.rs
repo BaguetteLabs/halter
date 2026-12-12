@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod settings;
+mod state;
 
 use agent::{AgentAdapter, AgentError, AgentEvent, AgentSession, ReportKind, StartOptions, claude::ClaudeAdapter};
 use serde::Serialize;
@@ -87,6 +88,12 @@ fn settings_get(store: State<'_, Arc<settings::Store>>) -> SettingsView {
     SettingsView { settings, notices }
 }
 
+#[tauri::command]
+fn last_folder_get() -> Option<String> { state::last_folder(&settings::root_dir()) }
+
+#[tauri::command]
+fn last_folder_set(dir: String) { let _ = state::set_last_folder(&settings::root_dir(), &dir); }
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -103,7 +110,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, settings_get])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, settings_get, last_folder_get, last_folder_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }
