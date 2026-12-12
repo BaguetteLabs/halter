@@ -103,3 +103,26 @@ describe("thinking and dividers (story 1.8)", () => {
     expect(c.lines.map((l) => l.at)).toEqual([111, 222]);
   });
 });
+
+import { balance } from "./markdown";
+
+describe("markdown display (story 1.14)", () => {
+  it("closes an open code fence or math block for display only", () => {
+    expect(balance("a\n```js\nlet x")).toBe("a\n```js\nlet x\n```");
+    expect(balance("see $$x^2")).toBe("see $$x^2\n$$");
+    const closed = "done $$x$$\n```\ncode\n```";
+    expect(balance(closed)).toBe(closed);
+  });
+});
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { Markdown } from "./markdown";
+
+it("typesets the geodesic equation and bold text", () => {
+  const html = renderToStaticMarkup(createElement(Markdown, { text: "the **geodesic** one:\n\n$$\\frac{d^2x^\\mu}{d\\tau^2} = 0$$\n\n```js\nlet a = 1\n```" }));
+  expect(html).toContain("<strong>geodesic</strong>");
+  expect(html).toContain("katex");
+  expect(html).not.toContain("$$");
+  expect(html).toContain("hljs-keyword");
+});

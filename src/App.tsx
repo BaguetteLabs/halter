@@ -5,6 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { CommandError, EntryEvent } from "./agent";
 import { applyEvent, clock, withNote, elapsed, emptyChat, userSent, type Chat, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
 import { tail, toolView } from "./tools";
+import { Markdown } from "./markdown";
 
 function Tool({ line }: { line: ToolLine }) {
   const v = toolView(line.name, line.input);
@@ -115,7 +116,7 @@ export default function App() {
           if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} /></div>;
           if (l.role === "thinking") return mode === "hidden" ? null : <div key={l.id} className="entry">{time}<Thinking line={l} mode={mode} now={now} /></div>;
           if (l.role === "divider") return <div key={l.id} className="divider"><span>{l.label} · {clock(l.at)}</span></div>;
-          return <div key={l.id} className="entry">{time}<p className={l.role}>{l.text}</p></div>;
+          return <div key={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}</div>;
         })}
       </section>
       <footer>
