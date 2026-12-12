@@ -11,3 +11,13 @@ footer { border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent)
 .chat .note { opacity: .65; font-style: italic; }
 textarea { flex: 1; resize: none; min-height: 3.2em; font: inherit; padding: 8px; border-radius: 8px; }
 button { font: inherit; padding: 6px 12px; border-radius: 8px; }
+.tool { margin: 0 0 10px; max-width: 100ch; font-size: 13px; }
+.tool.one { opacity: .7; }
+.tool-head { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tool-detail { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tool pre { margin: 4px 0 0; padding: 8px; border-radius: 8px; overflow-x: auto; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: color-mix(in srgb, currentColor 7%, transparent); }
+.tool .row.add { background: color-mix(in srgb, #3fb950 22%, transparent); }
+.tool .row.del { background: color-mix(in srgb, #f85149 22%, transparent); }
+.tool .more { opacity: .55; }
+.tool.failed .tool-head { color: #f85149; }
+.tool-err { color: #f85149; margin-top: 4px; }

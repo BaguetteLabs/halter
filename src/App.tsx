@@ -3,7 +3,36 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CommandError, EntryEvent } from "./agent";
-import { applyEvent, emptyChat, userSent, type Chat } from "./chat";
+import { applyEvent, emptyChat, userSent, type Chat, type ToolLine } from "./chat";
+import { tail, toolView } from "./tools";
+
+function Tool({ line }: { line: ToolLine }) {
+  const v = toolView(line.name, line.input);
+  const status = line.result?.isError ? " failed" : "";
+  if (v.kind === "diff") {
+    return (
+      <div className={`tool diff${status}`}>
+        <div className="tool-head">{line.name} {v.path}</div>
+        <pre>{v.rows.map((r, n) => <div key={n} className={`row ${r.sign === "+" ? "add" : "del"}`}>{r.sign} {r.text}</div>)}</pre>
+        {line.result?.isError && <div className="tool-err">{tail(line.result.text, 3).text}</div>}
+      </div>
+    );
+  }
+  if (v.kind === "command") {
+    const out = line.result ? tail(line.result.text) : null;
+    return (
+      <div className={`tool command${status}`}>
+        <div className="tool-head">$ {v.command}</div>
+        {out && out.text && <pre>{out.cut > 0 && <div className="more">… {out.cut} earlier lines</div>}{out.text}</pre>}
+      </div>
+    );
+  }
+  return (
+    <div className={`tool one${status}`}>
+      <span className="tool-head">{v.label}</span> {v.detail && <span className="tool-detail">{v.detail}</span>}
+    </div>
+  );
+}
 
 export default function App() {
   const [folder, setFolder] = useState<string | null>(null);
@@ -58,9 +87,9 @@ export default function App() {
         <span className="folder">{folder ?? "No folder yet"}</span>
       </header>
       <section className="chat">
-        {lines.map((l) => (
-          <p key={l.id} className={l.role}>{l.text}</p>
-        ))}
+        {lines.map((l) =>
+          l.role === "tool" ? <Tool key={l.id} line={l} /> : <p key={l.id} className={l.role}>{l.text}</p>,
+        )}
       </section>
       <footer>
         <textarea
