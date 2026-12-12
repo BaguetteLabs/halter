@@ -1,7 +1,7 @@
 pub mod agent;
 pub mod settings;
 
-use agent::{AgentAdapter, AgentError, AgentEvent, AgentSession, StartOptions, claude::ClaudeAdapter};
+use agent::{AgentAdapter, AgentError, AgentEvent, AgentSession, ReportKind, StartOptions, claude::ClaudeAdapter};
 use serde::Serialize;
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -30,6 +30,7 @@ impl From<AgentError> for CommandError {
             AgentError::Missing => "agent_missing",
             AgentError::Start(_) => "agent_failed",
             AgentError::NotRunning => "agent_failed",
+            AgentError::Unsupported => "unsupported",
         };
         CommandError { code, message: e.to_string() }
     }
@@ -64,6 +65,19 @@ async fn agent_send(entries: State<'_, Entries>, entry_id: String, text: String)
     session.send(&text).await.map_err(Into::into)
 }
 
+/// Asks the agent for a usage or context report; the answer arrives as an `entry_event`.
+#[tauri::command]
+async fn agent_request(entries: State<'_, Entries>, entry_id: String, report: String) -> Result<(), CommandError> {
+    let kind = match report.as_str() {
+        "usage" => ReportKind::Usage,
+        "context" => ReportKind::Context,
+        _ => return Err(CommandError { code: "unsupported", message: "unknown report".into() }),
+    };
+    let session = entries.0.lock().await.get(&entry_id).cloned()
+        .ok_or(CommandError { code: "not_found", message: "no such entry".into() })?;
+    session.request(kind).await.map_err(Into::into)
+}
+
 #[derive(Serialize, Clone)]
 struct SettingsView { settings: settings::Settings, notices: Vec<String> }
 
@@ -89,7 +103,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, settings_get])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, settings_get])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }
