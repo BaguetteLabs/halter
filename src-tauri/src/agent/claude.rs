@@ -292,12 +292,28 @@ pub fn report_request_line(id: &str, kind: ReportKind) -> String {
 
 /// Names one of the CLI's permission suggestions for the button.
 fn suggestion(raw: &Value) -> PermissionSuggestion {
-    let label = match (s(raw, "type").as_deref(), s(raw, "mode").as_deref()) {
-        (Some("setMode"), Some("acceptEdits")) => "Allow edits for this session",
-        (Some("addRules"), _) => "Always allow this",
-        _ => "Allow and remember",
+    let scope = match s(raw, "destination").as_deref() {
+        Some("session") | None => "for this session",
+        Some("userSettings") => "everywhere",
+        Some(_) => "in this project",
     };
-    PermissionSuggestion { label: label.into(), raw: raw.clone() }
+    let label = match s(raw, "type").as_deref() {
+        Some("setMode") if s(raw, "mode").as_deref() == Some("acceptEdits") => "Allow edits for this session".to_string(),
+        Some("addRules") => {
+            let rule = raw.get("rules").and_then(Value::as_array).and_then(|r| r.first());
+            match rule.and_then(|r| s(r, "ruleContent")) {
+                Some(c) => format!("Always allow `{c}` {scope}"),
+                None => format!("Always allow this tool {scope}"),
+            }
+        }
+        Some("addDirectories") => {
+            let dir = raw.get("directories").and_then(Value::as_array).and_then(|d| d.first()).and_then(Value::as_str).unwrap_or("");
+            let name = Path::new(dir).file_name().and_then(|n| n.to_str()).unwrap_or(dir);
+            format!("Allow access to {name} {scope}")
+        }
+        _ => format!("Allow and remember {scope}"),
+    };
+    PermissionSuggestion { label, raw: raw.clone() }
 }
 
 /// The `control_response` line for a permission answer (shape captured in the 2026-12-03 spike).
@@ -447,6 +463,14 @@ mod tests {
         assert!(p.reply.is_none(), "the adapter never answers by itself");
         assert!(matches!(&p.events[..], [AgentEvent::PermissionRequest { request_id, tool_name, suggestions, tool_use_id: Some(t), .. }]
             if request_id == "r1" && tool_name == "Write" && suggestions.len() == 1 && suggestions[0].label == "Allow edits for this session" && t == "t1"));
+    }
+
+    #[test]
+    fn suggestions_are_named_from_what_they_do() {
+        let name = |t: &str| suggestion(&serde_json::from_str(t).unwrap()).label;
+        assert_eq!(name(r#"{"type":"addRules","destination":"localSettings","rules":[{"toolName":"Bash","ruleContent":"rm x.txt"}]}"#), "Always allow `rm x.txt` in this project");
+        assert_eq!(name(r#"{"type":"addDirectories","destination":"session","directories":["/a/b/proj"]}"#), "Allow access to proj for this session");
+        assert_eq!(name(r#"{"type":"setMode","mode":"acceptEdits","destination":"session"}"#), "Allow edits for this session");
     }
 
     #[test]
