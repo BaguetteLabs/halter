@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CommandError, EntryEvent } from "./agent";
-import { applyEvent, emptyChat, userSent, type Chat, type ToolLine } from "./chat";
+import { applyEvent, clock, withNote, elapsed, emptyChat, userSent, type Chat, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
 import { tail, toolView } from "./tools";
 
 function Tool({ line }: { line: ToolLine }) {
@@ -34,13 +34,36 @@ function Tool({ line }: { line: ToolLine }) {
   );
 }
 
+function Thinking({ line, mode, now }: { line: ThinkingLine; mode: ThinkingMode; now: number }) {
+  const [open, setOpen] = useState(mode === "expanded");
+  useEffect(() => setOpen(mode === "expanded"), [mode]);
+  if (mode === "hidden") return null;
+  const label = line.doneAt === null ? `Thinking… ${elapsed(line, now)}` : `Thought for ${elapsed(line, now)}`;
+  return (
+    <div className="thinking" onClick={() => setOpen(!open)}>
+      <span>{label}</span>
+      {open && <div className="thinking-text">{line.text || "The agent did not share its thinking text."}</div>}
+    </div>
+  );
+}
+
 export default function App() {
   const [folder, setFolder] = useState<string | null>(null);
   const [entry, setEntry] = useState<string | null>(null);
   const [chat, setChat] = useState<Chat>(emptyChat());
   const [draft, setDraft] = useState("");
   const entryRef = useRef<string | null>(null);
+  const [mode, setMode] = useState<ThinkingMode>("timer");
+  const [now, setNow] = useState(Date.now());
   const { lines, busy } = chat;
+
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    const read = (v: { settings: { thinking: string } }) => setMode(v.settings.thinking as ThinkingMode);
+    void invoke<{ settings: { thinking: string } }>("settings_get").then(read);
+    const un = listen<{ settings: { thinking: string } }>("settings_changed", ({ payload }) => read(payload));
+    return () => { clearInterval(tick); void un.then((f) => f()); };
+  }, []);
 
   useEffect(() => {
     const un = listen<EntryEvent>("entry_event", ({ payload }) => {
@@ -64,7 +87,7 @@ export default function App() {
       entryRef.current = id;
       setEntry(id);
     } catch (err) {
-      setChat((c) => ({ ...c, lines: [...c.lines, { id: c.nextId, role: "note", text: (err as CommandError).message ?? String(err) }], nextId: c.nextId + 1 }));
+      setChat((c) => withNote(c, (err as CommandError).message ?? String(err)));
     }
   }
 
@@ -76,7 +99,7 @@ export default function App() {
     try {
       await invoke("agent_send", { entryId: entry, text });
     } catch (err) {
-      setChat((c) => ({ ...c, busy: false, lines: [...c.lines, { id: c.nextId, role: "note", text: (err as CommandError).message ?? String(err) }], nextId: c.nextId + 1 }));
+      setChat((c) => withNote(c, (err as CommandError).message ?? String(err), false));
     }
   }
 
@@ -87,9 +110,13 @@ export default function App() {
         <span className="folder">{folder ?? "No folder yet"}</span>
       </header>
       <section className="chat">
-        {lines.map((l) =>
-          l.role === "tool" ? <Tool key={l.id} line={l} /> : <p key={l.id} className={l.role}>{l.text}</p>,
-        )}
+        {lines.map((l) => {
+          const time = <time className="at">{clock(l.at)}</time>;
+          if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} /></div>;
+          if (l.role === "thinking") return mode === "hidden" ? null : <div key={l.id} className="entry">{time}<Thinking line={l} mode={mode} now={now} /></div>;
+          if (l.role === "divider") return <div key={l.id} className="divider"><span>{l.label} · {clock(l.at)}</span></div>;
+          return <div key={l.id} className="entry">{time}<p className={l.role}>{l.text}</p></div>;
+        })}
       </section>
       <footer>
         <textarea

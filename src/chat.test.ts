@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AgentEvent } from "./agent";
-import { applyEvent, emptyChat, userSent, type Chat } from "./chat";
+import { applyEvent, elapsed, emptyChat, userSent, type Chat } from "./chat";
 
-const texts = (c: Chat) => c.lines.map((l) => (l.role === "tool" ? `[${l.name}]` : l.text));
+const texts = (c: Chat) => c.lines.map((l) => (l.role === "tool" ? `[${l.name}]` : l.role === "thinking" ? "[thinking]" : l.role === "divider" ? l.label : l.text));
 const run = (events: AgentEvent[]) => events.reduce(applyEvent, userSent(emptyChat(), "hi"));
 
 describe("chat", () => {
@@ -19,7 +19,7 @@ describe("chat", () => {
   });
 
   it("ignores events it does not show yet", () => {
-    const c = run([{ kind: "unknown", type: "x", subtype: null }, { kind: "thinking_progress", estimated_tokens: 5 }]);
+    const c = run([{ kind: "unknown", type: "x", subtype: null }, { kind: "commands_changed", commands: [] }]);
     expect(c.lines).toHaveLength(1);
   });
 
@@ -73,5 +73,33 @@ describe("tool rows (story 1.7)", () => {
     expect(c.lines).toHaveLength(2);
     expect(c.lines[0].role === "tool" && c.lines[0].result).toBeNull();
     expect(c.lines[1].role === "tool" && c.lines[1].result).toEqual({ text: "boom", isError: true });
+  });
+});
+
+describe("thinking and dividers (story 1.8)", () => {
+  it("times a thinking row and closes it when text arrives", () => {
+    let c = applyEvent(emptyChat(), { kind: "thinking_progress", estimated_tokens: 40 }, 1000);
+    c = applyEvent(c, { kind: "thinking_progress", estimated_tokens: 90 }, 2000);
+    c = applyEvent(c, { kind: "text_delta", text: "ok", parent_tool_use_id: null }, 6000);
+    expect(c.lines.map((l) => l.role)).toEqual(["thinking", "agent"]);
+    const t = c.lines[0];
+    expect(t.role === "thinking" && [t.tokens, t.at, t.doneAt]).toEqual([90, 1000, 6000]);
+    expect(t.role === "thinking" && elapsed(t, 9999)).toBe("5s");
+  });
+
+  it("keeps thinking text when the agent shares it", () => {
+    const c = applyEvent(emptyChat(), { kind: "assistant_thinking", text: "hmm", parent_tool_use_id: null }, 5);
+    expect(c.lines[0].role === "thinking" && c.lines[0].text).toBe("hmm");
+  });
+
+  it("shows compaction and clear as dividers", () => {
+    let c = applyEvent(emptyChat(), { kind: "compact_boundary", trigger: "manual", pre_tokens: 9, post_tokens: 3 }, 1);
+    c = applyEvent(c, { kind: "conversation_reset" }, 2);
+    expect(c.lines.map((l) => l.role === "divider" && l.label)).toEqual(["Conversation compacted", "Conversation cleared"]);
+  });
+
+  it("stamps every line with the receive time", () => {
+    const c = applyEvent(userSent(emptyChat(), "hi", 111), { kind: "assistant_text", text: "yo", parent_tool_use_id: null }, 222);
+    expect(c.lines.map((l) => l.at)).toEqual([111, 222]);
   });
 });

@@ -21,3 +21,10 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; }
 .tool .more { opacity: .55; }
 .tool.failed .tool-head { color: #f85149; }
 .tool-err { color: #f85149; margin-top: 4px; }
+.entry { display: grid; grid-template-columns: 3.2rem 1fr; gap: 8px; }
+.entry > :not(time) { min-width: 0; }
+.at { opacity: .45; font-size: 11px; padding-top: 3px; font-variant-numeric: tabular-nums; }
+.thinking { opacity: .65; font-style: italic; cursor: pointer; margin: 0 0 10px; }
+.thinking-text { white-space: pre-wrap; margin-top: 4px; }
+.divider { display: flex; align-items: center; gap: 10px; margin: 14px 0; opacity: .5; font-size: 12px; }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid currentColor; }
