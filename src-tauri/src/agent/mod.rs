@@ -76,10 +76,30 @@ pub enum AgentEvent {
     RateLimit { windows: Vec<LimitWindow> },
     UsageReport { windows: Vec<LimitWindow> },
     ContextReport { used_tokens: u64, max_tokens: u64 },
-    /// Until story 1.9 the Claude adapter denies tool requests and says so.
-    PermissionAutoDenied { tool_name: String },
+    /// The agent asks to run a tool and waits for `respond_permission`.
+    PermissionRequest {
+        request_id: String,
+        tool_name: String,
+        input: serde_json::Value,
+        description: Option<String>,
+        /// "Allow more like this" offers. `raw` is agent-specific and goes back unchanged.
+        suggestions: Vec<PermissionSuggestion>,
+        tool_use_id: Option<String>,
+    },
     AgentExited { code: Option<i32> },
     Unknown { r#type: String, subtype: Option<String> },
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct PermissionSuggestion { pub label: String, pub raw: serde_json::Value }
+
+/// The user's answer to a `PermissionRequest`.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(tag = "decision", rename_all = "snake_case")]
+pub enum PermissionDecision {
+    /// `input` is the tool input to run with; `apply` is one of the request's suggestions.
+    Allow { input: serde_json::Value, apply: Option<serde_json::Value> },
+    Deny { message: Option<String> },
 }
 
 /// What a session can be asked for besides a message.
@@ -101,6 +121,8 @@ pub enum AgentError {
 pub struct StartOptions {
     pub cwd: PathBuf,
     pub binary: Option<PathBuf>,
+    /// Permission mode to start in; `None` leaves the agent's own default (the user's setting).
+    pub mode: Option<String>,
 }
 
 /// One implementation per agent. Claude Code is the only one in v0.
@@ -119,4 +141,6 @@ pub trait AgentSession: Send + Sync {
     async fn send(&self, text: &str) -> Result<(), AgentError>;
     /// Asks for a report; the answer arrives as a `UsageReport` or `ContextReport` event.
     async fn request(&self, kind: ReportKind) -> Result<(), AgentError>;
+    /// Answers a `PermissionRequest`.
+    async fn respond_permission(&self, request_id: &str, decision: PermissionDecision) -> Result<(), AgentError>;
 }

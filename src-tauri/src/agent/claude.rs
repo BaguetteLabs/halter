@@ -15,8 +15,8 @@ pub struct ClaudeAdapter;
 
 /// The arguments Halter starts `claude` with. Never `-p` or `--print` (RULE-1):
 /// a test below enforces it.
-pub fn build_args() -> Vec<String> {
-    [
+pub fn build_args(mode: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = [
         "--output-format", "stream-json",
         "--input-format", "stream-json",
         "--verbose",
@@ -25,7 +25,11 @@ pub fn build_args() -> Vec<String> {
     ]
     .iter()
     .map(|s| s.to_string())
-    .collect()
+    .collect();
+    if let Some(m) = mode {
+        args.extend(["--permission-mode".to_string(), m.to_string()]);
+    }
+    args
 }
 
 /// Looks for the `claude` binary: an explicit path, then PATH, then the usual install places.
@@ -239,17 +243,14 @@ pub fn parse_line(line: &str) -> Parsed {
         ("control_request", _) => {
             let req = v.get("request").cloned().unwrap_or(Value::Null);
             if req.get("subtype").and_then(Value::as_str) == Some("can_use_tool") {
-                // Until story 1.9 asks the user, deny.
-                let tool_name = s(&req, "tool_name").unwrap_or_default();
-                out.reply = Some(json!({
-                    "type": "control_response",
-                    "response": {
-                        "subtype": "success",
-                        "request_id": s(&v, "request_id").unwrap_or_default(),
-                        "response": { "behavior": "deny", "message": "Halter cannot approve tools yet." }
-                    }
-                }));
-                out.events.push(AgentEvent::PermissionAutoDenied { tool_name });
+                out.events.push(AgentEvent::PermissionRequest {
+                    request_id: s(&v, "request_id").unwrap_or_default(),
+                    tool_name: s(&req, "tool_name").unwrap_or_default(),
+                    input: req.get("input").cloned().unwrap_or(Value::Null),
+                    description: s(&req, "description"),
+                    suggestions: req.get("permission_suggestions").and_then(Value::as_array).map(|a| a.iter().map(suggestion).collect()).unwrap_or_default(),
+                    tool_use_id: s(&req, "tool_use_id"),
+                });
             }
         }
         ("control_response", _) => {
@@ -289,6 +290,31 @@ pub fn report_request_line(id: &str, kind: ReportKind) -> String {
     json!({ "type": "control_request", "request_id": id, "request": { "subtype": subtype } }).to_string()
 }
 
+/// Names one of the CLI's permission suggestions for the button.
+fn suggestion(raw: &Value) -> PermissionSuggestion {
+    let label = match (s(raw, "type").as_deref(), s(raw, "mode").as_deref()) {
+        (Some("setMode"), Some("acceptEdits")) => "Allow edits for this session",
+        (Some("addRules"), _) => "Always allow this",
+        _ => "Allow and remember",
+    };
+    PermissionSuggestion { label: label.into(), raw: raw.clone() }
+}
+
+/// The `control_response` line for a permission answer (shape captured in the 2026-12-03 spike).
+pub fn permission_response_line(request_id: &str, decision: &PermissionDecision) -> String {
+    let body = match decision {
+        PermissionDecision::Allow { input, apply } => {
+            let mut b = json!({ "behavior": "allow", "updatedInput": input });
+            if let Some(a) = apply { b["updatedPermissions"] = json!([a]); }
+            b
+        }
+        PermissionDecision::Deny { message } => {
+            json!({ "behavior": "deny", "message": message.clone().unwrap_or_else(|| "Denied in Halter.".into()) })
+        }
+    };
+    json!({ "type": "control_response", "response": { "subtype": "success", "request_id": request_id, "response": body } }).to_string()
+}
+
 type Pending = Arc<Mutex<HashMap<String, ReportKind>>>;
 
 struct ClaudeSession {
@@ -312,6 +338,10 @@ impl AgentSession for ClaudeSession {
         self.write_line(user_message_line(text)).await
     }
 
+    async fn respond_permission(&self, request_id: &str, decision: PermissionDecision) -> Result<(), AgentError> {
+        self.write_line(permission_response_line(request_id, &decision)).await
+    }
+
     async fn request(&self, kind: ReportKind) -> Result<(), AgentError> {
         let id = uuid::Uuid::new_v4().to_string();
         self.pending.lock().await.insert(id.clone(), kind);
@@ -325,8 +355,7 @@ impl AgentAdapter for ClaudeAdapter {
     fn display_name(&self) -> &'static str { "Claude Code" }
     fn capabilities(&self) -> AgentCapabilities {
         AgentCapabilities {
-            // Permission prompts work on the wire (spike 2026-12-03) but the UI comes with story 1.9.
-            permission_prompts: false,
+                        permission_prompts: true,
             subagents: true,
             thinking: true,
             usage_meters: true,
@@ -344,7 +373,7 @@ impl AgentAdapter for ClaudeAdapter {
     async fn start(&self, opts: StartOptions, events: mpsc::UnboundedSender<AgentEvent>) -> Result<Box<dyn AgentSession>, AgentError> {
         let bin = find_binary(opts.binary.as_deref()).ok_or(AgentError::Missing)?;
         let mut cmd = Command::new(bin);
-        cmd.args(build_args())
+        cmd.args(build_args(opts.mode.as_deref()))
             .current_dir(&opts.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -389,7 +418,7 @@ mod tests {
 
     #[test]
     fn never_passes_print_flags() {
-        let args = build_args();
+        let args = build_args(None);
         assert!(!args.iter().any(|a| a == "-p" || a == "--print"), "RULE-1: no -p, no --print");
     }
 
@@ -412,11 +441,26 @@ mod tests {
     }
 
     #[test]
-    fn permission_requests_are_denied_and_reported() {
-        let line = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Write","input":{}}}"#;
+    fn permission_requests_become_events_and_wait() {
+        let line = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"file_path":"/a"},"description":"a","permission_suggestions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}],"tool_use_id":"t1"}}"#;
         let p = parse_line(line);
-        assert!(p.reply.is_some());
-        assert!(matches!(&p.events[..], [AgentEvent::PermissionAutoDenied { tool_name }] if tool_name == "Write"));
+        assert!(p.reply.is_none(), "the adapter never answers by itself");
+        assert!(matches!(&p.events[..], [AgentEvent::PermissionRequest { request_id, tool_name, suggestions, tool_use_id: Some(t), .. }]
+            if request_id == "r1" && tool_name == "Write" && suggestions.len() == 1 && suggestions[0].label == "Allow edits for this session" && t == "t1"));
+    }
+
+    #[test]
+    fn permission_answers_match_the_captured_shape() {
+        let allow = PermissionDecision::Allow { input: json!({"a": 1}), apply: Some(json!({"type": "setMode"})) };
+        let v: Value = serde_json::from_str(&permission_response_line("r1", &allow)).unwrap();
+        assert_eq!(v["response"]["request_id"], "r1");
+        assert_eq!(v["response"]["response"]["behavior"], "allow");
+        assert_eq!(v["response"]["response"]["updatedInput"], json!({"a": 1}));
+        assert_eq!(v["response"]["response"]["updatedPermissions"], json!([{"type": "setMode"}]));
+        let deny = PermissionDecision::Deny { message: None };
+        let v: Value = serde_json::from_str(&permission_response_line("r2", &deny)).unwrap();
+        assert_eq!(v["response"]["response"]["behavior"], "deny");
+        assert!(v["response"]["response"].get("updatedPermissions").is_none());
     }
 
     #[test]
@@ -450,7 +494,7 @@ mod tests {
         ] {
             let ev = replay(raw);
             assert!(matches!(ev.first(), Some(AgentEvent::SessionStarted { session_id, .. }) if !session_id.is_empty()));
-            assert!(ev.iter().any(|e| matches!(e, AgentEvent::PermissionAutoDenied { tool_name } if tool_name == "Write")));
+            assert!(ev.iter().any(|e| matches!(e, AgentEvent::PermissionRequest { tool_name, .. } if tool_name == "Write")));
             assert!(ev.iter().any(|e| matches!(e, AgentEvent::RateLimit { windows } if !windows.is_empty())));
             assert!(ev.iter().any(|e| matches!(e, AgentEvent::TurnResult { .. })));
         }

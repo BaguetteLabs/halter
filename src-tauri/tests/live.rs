@@ -1,7 +1,7 @@
 //! Runs the real adapter against the installed `claude`. Costs a few tokens, so it is ignored
 //! by default: `cargo test --test live -- --ignored`.
 
-use halter_lib::agent::{AgentAdapter, AgentEvent, ReportKind, StartOptions, claude::ClaudeAdapter};
+use halter_lib::agent::{AgentAdapter, AgentEvent, PermissionDecision, ReportKind, StartOptions, claude::ClaudeAdapter};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -11,7 +11,7 @@ async fn streams_one_reply_from_the_installed_claude() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let dir = std::env::temp_dir();
     let session = ClaudeAdapter
-        .start(StartOptions { cwd: dir, binary: None }, tx)
+        .start(StartOptions { cwd: dir, binary: None, mode: None }, tx)
         .await
         .expect("claude should start");
     session.send("Say hello in one short sentence.").await.unwrap();
@@ -36,7 +36,7 @@ async fn streams_one_reply_from_the_installed_claude() {
 async fn usage_and_context_reports_arrive_as_typed_events() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let session = ClaudeAdapter
-        .start(StartOptions { cwd: std::env::temp_dir(), binary: None }, tx)
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None }, tx)
         .await
         .expect("claude should start");
     session.request(ReportKind::Usage).await.unwrap();
@@ -55,4 +55,43 @@ async fn usage_and_context_reports_arrive_as_typed_events() {
     .await
     .expect("reports within 60 s");
     assert!(usage && context);
+}
+
+/// Asks for a file write in default mode, answers the request, and returns whether the file exists.
+async fn write_file_and_answer(allow: bool) -> bool {
+    let dir = std::env::temp_dir().join(format!("halter-live-{}-{}", allow, std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let session = ClaudeAdapter
+        .start(StartOptions { cwd: dir.clone(), binary: None, mode: Some("default".into()) }, tx)
+        .await
+        .expect("claude should start");
+    session.send("Create a file named hello.txt containing the word hi. Use the Write tool.").await.unwrap();
+    let mut asked = false;
+    tokio::time::timeout(Duration::from_secs(120), async {
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                AgentEvent::PermissionRequest { request_id, tool_name, input, .. } => {
+                    assert_eq!(tool_name, "Write");
+                    asked = true;
+                    let d = if allow { PermissionDecision::Allow { input, apply: None } } else { PermissionDecision::Deny { message: None } };
+                    session.respond_permission(&request_id, d).await.unwrap();
+                }
+                AgentEvent::TurnResult { .. } => break,
+                other if std::env::var("LIVE_DEBUG").is_ok() => eprintln!("{other:?}"),
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("turn within 120 s");
+    assert!(asked, "default mode must ask before writing");
+    dir.join("hello.txt").exists()
+}
+
+#[tokio::test]
+#[ignore]
+async fn an_allowed_write_happens_and_a_denied_one_does_not() {
+    assert!(write_file_and_answer(true).await, "allowed write should create the file");
+    assert!(!write_file_and_answer(false).await, "denied write must not create the file");
 }

@@ -1,11 +1,12 @@
-import type { AgentEvent } from "./agent";
+import type { AgentEvent, PermissionSuggestion } from "./agent";
 import { resultText } from "./tools";
 
 // What the chat shows: user lines, agent text, tool rows, thinking rows, dividers and notes.
 // Nothing here names an agent (RULE-12). `at` is when Halter received the event (ms).
 type Base = { id: number; at: number };
 export type TextLine = Base & { role: "user" | "agent" | "note"; text: string };
-export type ToolLine = Base & { role: "tool"; toolUseId: string; name: string; input: unknown; result: { text: string; isError: boolean } | null };
+export type Permission = { requestId: string; suggestions: PermissionSuggestion[]; state: "pending" | "allowed" | "denied" };
+export type ToolLine = Base & { role: "tool"; toolUseId: string; name: string; input: unknown; result: { text: string; isError: boolean } | null; permission: Permission | null };
 export type ThinkingLine = Base & { role: "thinking"; text: string; tokens: number; doneAt: number | null };
 export type DividerLine = Base & { role: "divider"; label: string };
 export type Line = TextLine | ToolLine | ThinkingLine | DividerLine;
@@ -72,7 +73,8 @@ export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
     }
     case "tool_call":
       if (e.parent_tool_use_id) return chat; // subagent traffic goes to its own pane (epic 5)
-      return add(closeThinking(chat, now), { role: "tool", toolUseId: e.tool_use_id, name: e.name, input: e.input, result: null }, now);
+      if (chat.lines.some((l) => l.role === "tool" && l.toolUseId === e.tool_use_id)) return chat;
+      return add(closeThinking(chat, now), { role: "tool", toolUseId: e.tool_use_id, name: e.name, input: e.input, result: null, permission: null }, now);
     case "tool_result":
       return {
         ...chat,
@@ -86,8 +88,15 @@ export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
       return add(closeThinking(chat, now), { role: "divider", label: "Conversation cleared" }, now);
     case "turn_result":
       return { ...closeThinking(chat, now), busy: false };
-    case "permission_auto_denied":
-      return push(chat, "note", `Halter cannot approve ${e.tool_name} yet, so it was denied.`, now);
+    case "permission_request": {
+      const permission: Permission = { requestId: e.request_id, suggestions: e.suggestions, state: "pending" };
+      const known = chat.lines.some((l) => l.role === "tool" && l.toolUseId === e.tool_use_id);
+      if (known) {
+        return { ...chat, lines: chat.lines.map((l) => (l.role === "tool" && l.toolUseId === e.tool_use_id ? { ...l, permission } : l)) };
+      }
+      // The request came before its tool call: show the call now, the call event is then ignored.
+      return add(closeThinking(chat, now), { role: "tool", toolUseId: e.tool_use_id ?? e.request_id, name: e.tool_name, input: e.input, result: null, permission }, now);
+    }
     case "agent_exited":
       return push({ ...closeThinking(chat, now), busy: false, running: false }, "note", `The agent stopped${e.code === null ? "" : ` (code ${e.code})`}.`, now);
     default:
@@ -104,3 +113,14 @@ export function elapsed(line: ThinkingLine, now: number): string {
 }
 
 export const withNote = (chat: Chat, text: string, busy = chat.busy, now = Date.now()): Chat => ({ ...push(chat, "note", text, now), busy });
+
+/// Marks a permission request as answered, so its buttons go away.
+export const permissionAnswered = (chat: Chat, requestId: string, allowed: boolean): Chat => ({
+  ...chat,
+  lines: chat.lines.map((l) =>
+    l.role === "tool" && l.permission?.requestId === requestId ? { ...l, permission: { ...l.permission, state: allowed ? "allowed" : "denied" } } : l,
+  ),
+});
+
+/// True while any request waits for the user.
+export const waitingForApproval = (chat: Chat): boolean => chat.lines.some((l) => l.role === "tool" && l.permission?.state === "pending");

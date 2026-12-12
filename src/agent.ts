@@ -2,6 +2,11 @@
 export interface CommandInfo { name: string; description: string | null; terminal_only: boolean }
 export interface LimitWindow { name: string; utilization: number; resets_at: string | null }
 
+export interface PermissionSuggestion { label: string; raw: unknown }
+export type PermissionDecision =
+  | { decision: "allow"; input: unknown; apply?: unknown }
+  | { decision: "deny"; message?: string };
+
 export type AgentEvent =
   | { kind: "session_started"; session_id: string; model: string | null; permission_mode: string | null; cwd: string | null; version: string | null; commands: CommandInfo[] }
   | { kind: "commands_changed"; commands: CommandInfo[] }
@@ -21,7 +26,7 @@ export type AgentEvent =
   | { kind: "rate_limit"; windows: LimitWindow[] }
   | { kind: "usage_report"; windows: LimitWindow[] }
   | { kind: "context_report"; used_tokens: number; max_tokens: number }
-  | { kind: "permission_auto_denied"; tool_name: string }
+  | { kind: "permission_request"; request_id: string; tool_name: string; input: unknown; description: string | null; suggestions: PermissionSuggestion[]; tool_use_id: string | null }
   | { kind: "agent_exited"; code: number | null }
   | { kind: "unknown"; type: string; subtype: string | null };
 

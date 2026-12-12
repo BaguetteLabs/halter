@@ -30,6 +30,8 @@ pub struct Settings {
 pub struct AgentSettings {
     pub path: Option<String>,
     pub extra_args: Vec<String>,
+    /// Starting permission mode, for example "default" to be asked before edits. `None` keeps the agent's own setting. Story 2.5 adds switching in the app.
+    pub permission_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

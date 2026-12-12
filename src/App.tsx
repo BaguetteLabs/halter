@@ -2,20 +2,37 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { CommandError, EntryEvent } from "./agent";
-import { applyEvent, clock, withNote, elapsed, emptyChat, userSent, type Chat, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
+import type { CommandError, EntryEvent, PermissionDecision } from "./agent";
+import { applyEvent, clock, permissionAnswered, withNote, elapsed, emptyChat, userSent, type Chat, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
 import { tail, toolView } from "./tools";
 import { Markdown } from "./markdown";
 
-function Tool({ line }: { line: ToolLine }) {
+function Approval({ line, onAnswer }: { line: ToolLine; onAnswer: (d: PermissionDecision, allowed: boolean) => void }) {
+  const p = line.permission;
+  if (!p) return null;
+  if (p.state !== "pending") return <div className="approval done">{p.state === "allowed" ? "Approved" : "Denied"}</div>;
+  return (
+    <div className="approval">
+      <button className="primary" onClick={() => onAnswer({ decision: "allow", input: line.input }, true)}>Approve</button>
+      <button onClick={() => onAnswer({ decision: "deny" }, false)}>Deny</button>
+      {p.suggestions.map((s, n) => (
+        <button key={n} onClick={() => onAnswer({ decision: "allow", input: line.input, apply: s.raw }, true)}>{s.label}</button>
+      ))}
+    </div>
+  );
+}
+
+function Tool({ line, onAnswer }: { line: ToolLine; onAnswer: (d: PermissionDecision, allowed: boolean) => void }) {
   const v = toolView(line.name, line.input);
   const status = line.result?.isError ? " failed" : "";
+  const approval = <Approval line={line} onAnswer={onAnswer} />;
   if (v.kind === "diff") {
     return (
       <div className={`tool diff${status}`}>
         <div className="tool-head">{line.name} {v.path}</div>
         <pre>{v.rows.map((r, n) => <div key={n} className={`row ${r.sign === "+" ? "add" : "del"}`}>{r.sign} {r.text}</div>)}</pre>
         {line.result?.isError && <div className="tool-err">{tail(line.result.text, 3).text}</div>}
+        {approval}
       </div>
     );
   }
@@ -25,12 +42,14 @@ function Tool({ line }: { line: ToolLine }) {
       <div className={`tool command${status}`}>
         <div className="tool-head">$ {v.command}</div>
         {out && out.text && <pre>{out.cut > 0 && <div className="more">… {out.cut} earlier lines</div>}{out.text}</pre>}
+        {approval}
       </div>
     );
   }
   return (
     <div className={`tool one${status}`}>
       <span className="tool-head">{v.label}</span> {v.detail && <span className="tool-detail">{v.detail}</span>}
+      {approval}
     </div>
   );
 }
@@ -102,6 +121,17 @@ export default function App() {
     }
   }
 
+  async function answer(line: ToolLine, decision: PermissionDecision, allowed: boolean) {
+    if (!entry || !line.permission) return;
+    const requestId = line.permission.requestId;
+    setChat((c) => permissionAnswered(c, requestId, allowed));
+    try {
+      await invoke("agent_respond", { entryId: entry, requestId, decision });
+    } catch (err) {
+      setChat((c) => withNote(c, (err as CommandError).message ?? String(err)));
+    }
+  }
+
   async function send() {
     const text = draft.trim();
     if (!text || !entry || busy) return;
@@ -123,7 +153,7 @@ export default function App() {
       <section className="chat">
         {lines.map((l) => {
           const time = <time className="at">{clock(l.at)}</time>;
-          if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} /></div>;
+          if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} onAnswer={(d, ok) => void answer(l, d, ok)} /></div>;
           if (l.role === "thinking") return mode === "hidden" ? null : <div key={l.id} className="entry">{time}<Thinking line={l} mode={mode} now={now} /></div>;
           if (l.role === "divider") return <div key={l.id} className="divider"><span>{l.label} · {clock(l.at)}</span></div>;
           return <div key={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}</div>;

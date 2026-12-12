@@ -126,3 +126,35 @@ it("typesets the geodesic equation and bold text", () => {
   expect(html).not.toContain("$$");
   expect(html).toContain("hljs-keyword");
 });
+
+import { permissionAnswered, waitingForApproval } from "./chat";
+
+describe("approvals (story 1.9)", () => {
+  const ask = (tool_use_id: string | null): AgentEvent => ({
+    kind: "permission_request", request_id: "r1", tool_name: "Write", input: { file_path: "/a", content: "hi" },
+    description: null, suggestions: [{ label: "Allow edits for this session", raw: { type: "x" } }], tool_use_id,
+  });
+
+  it("attaches the request to its tool row and clears it once answered", () => {
+    let c = applyEvent(emptyChat(), { kind: "tool_call", tool_use_id: "t1", name: "Write", input: {}, parent_tool_use_id: null });
+    c = applyEvent(c, ask("t1"));
+    expect(c.lines).toHaveLength(1);
+    expect(waitingForApproval(c)).toBe(true);
+    c = permissionAnswered(c, "r1", true);
+    expect(waitingForApproval(c)).toBe(false);
+    const l = c.lines[0];
+    expect(l.role === "tool" && l.permission?.state).toBe("allowed");
+  });
+
+  it("shows the call when the request arrives first, and ignores the call event after", () => {
+    let c = applyEvent(emptyChat(), ask("t9"));
+    c = applyEvent(c, { kind: "tool_call", tool_use_id: "t9", name: "Write", input: {}, parent_tool_use_id: null });
+    expect(c.lines).toHaveLength(1);
+    expect(waitingForApproval(c)).toBe(true);
+  });
+
+  it("shows no buttons when the agent never asks (auto mode)", () => {
+    const c = applyEvent(emptyChat(), { kind: "tool_call", tool_use_id: "t1", name: "Write", input: {}, parent_tool_use_id: null });
+    expect(waitingForApproval(c)).toBe(false);
+  });
+});

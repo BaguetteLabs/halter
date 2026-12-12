@@ -39,14 +39,15 @@ impl From<AgentError> for CommandError {
 
 /// Starts an agent entry in a folder and returns the entry id.
 #[tauri::command]
-async fn agent_start(app: AppHandle, entries: State<'_, Entries>, cwd: String) -> Result<String, CommandError> {
+async fn agent_start(app: AppHandle, entries: State<'_, Entries>, store: State<'_, Arc<settings::Store>>, cwd: String) -> Result<String, CommandError> {
     let path = PathBuf::from(&cwd);
     if !path.is_dir() {
         return Err(CommandError { code: "invalid_path", message: format!("{cwd} is not a folder") });
     }
     let entry_id = uuid::Uuid::new_v4().to_string();
     let (tx, mut rx) = mpsc::unbounded_channel::<AgentEvent>();
-    let session = ClaudeAdapter.start(StartOptions { cwd: path, binary: None }, tx).await?;
+    let mode = store.get().0.agents.get("claude").and_then(|a| a.permission_mode.clone());
+    let session = ClaudeAdapter.start(StartOptions { cwd: path, binary: None, mode }, tx).await?;
     entries.0.lock().await.insert(entry_id.clone(), Arc::from(session));
     let id = entry_id.clone();
     tokio::spawn(async move {
@@ -77,6 +78,14 @@ async fn agent_request(entries: State<'_, Entries>, entry_id: String, report: St
     let session = entries.0.lock().await.get(&entry_id).cloned()
         .ok_or(CommandError { code: "not_found", message: "no such entry".into() })?;
     session.request(kind).await.map_err(Into::into)
+}
+
+/// Answers a permission request from the chat.
+#[tauri::command]
+async fn agent_respond(entries: State<'_, Entries>, entry_id: String, request_id: String, decision: agent::PermissionDecision) -> Result<(), CommandError> {
+    let session = entries.0.lock().await.get(&entry_id).cloned()
+        .ok_or(CommandError { code: "not_found", message: "no such entry".into() })?;
+    session.respond_permission(&request_id, decision).await.map_err(Into::into)
 }
 
 #[derive(Serialize, Clone)]
@@ -110,7 +119,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, settings_get, last_folder_get, last_folder_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, last_folder_get, last_folder_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

@@ -34,7 +34,7 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; }
 .md pre { padding: 8px 10px; border-radius: 8px; overflow-x: auto; background: color-mix(in srgb, currentColor 7%, transparent); }
 .md code { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .md :not(pre) > code { padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, currentColor 10%, transparent); }
-.md table { border-collapse: collapse; } .md th, .md td { border: 1px solid color-mix(in srgb, currentColor 20%, transparent); padding: 4px 8px; }
+.md table { border-collapse: collapse; margin: 0 0 10px; } .md th, .md td { border: 1px solid color-mix(in srgb, currentColor 20%, transparent); padding: 4px 8px; }
 .md blockquote { margin: 0 0 10px; padding-left: 10px; border-left: 3px solid color-mix(in srgb, currentColor 25%, transparent); opacity: .85; }
 .md .katex-display { overflow-x: auto; overflow-y: hidden; }
 .hljs-keyword, .hljs-built_in, .hljs-literal { color: #ff7b72; }
@@ -42,3 +42,6 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; }
 .hljs-number, .hljs-attr, .hljs-symbol { color: #79c0ff; }
 .hljs-comment, .hljs-quote { color: #8b949e; font-style: italic; }
 .hljs-title, .hljs-function { color: #d2a8ff; }
+.approval { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.approval button.primary { background: #2f81f7; color: #fff; border: 0; }
+.approval.done { opacity: .6; font-size: 12px; }
