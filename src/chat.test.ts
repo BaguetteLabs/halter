@@ -469,3 +469,16 @@ describe("changed files and todos (stories 7.4 and 20.4)", () => {
     expect(todosFrom({ nope: 1 })).toBeNull();
   });
 });
+
+import { resolveTheme } from "./theme";
+
+describe("theme (story 8.1)", () => {
+  it("auto follows the system appearance", () => {
+    expect([resolveTheme("auto", true), resolveTheme("auto", false)]).toEqual(["halter-dark", "halter-light"]);
+  });
+
+  it("a named theme wins, and an unknown name falls back to the system choice", () => {
+    expect(resolveTheme("halter-light", true)).toBe("halter-light");
+    expect(resolveTheme("dracula", true)).toBe("halter-dark");
+  });
+});

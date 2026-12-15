@@ -13,11 +13,12 @@ import type { LimitWindow } from "./agent";
 import { StatusBar } from "./StatusBar";
 import { changedFiles } from "./changed";
 import { SubagentPane } from "./SubagentPane";
+import { resolveTheme } from "./theme";
 import { paneAfterClick, paneAfterStart } from "./panes";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 
-type Settings = { settings: { thinking: string; send_key: string; subagent_panes: string } };
+type Settings = { settings: { thinking: string; send_key: string; subagent_panes: string; theme: string } };
 const message = (err: unknown) => (err as CommandError).message ?? String(err);
 
 export default function App() {
@@ -32,12 +33,23 @@ export default function App() {
   const [mode, setMode] = useState<ThinkingMode>("timer");
   const [sendKey, setSendKey] = useState<SendKey>("return");
   const [now, setNow] = useState(Date.now());
+  const [theme, setTheme] = useState("auto");
+  const [systemDark, setSystemDark] = useState(window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [agents, setAgents] = useState<Record<string, string>>({});
   const [panes, setPanes] = useState<"hidden" | "click" | "auto">("click");
   const [pane, setPane] = useState<Record<string, string | null>>({});
   const [windows, setWindows] = useState<LimitWindow[]>([]);
 
   const update = (id: string, f: (c: Chat) => Chat) => setChats((m) => ({ ...m, [id]: f(m[id] ?? emptyChat()) }));
+
+  // The theme follows the setting, and the system appearance when it says auto.
+  useEffect(() => {
+    const q = window.matchMedia("(prefers-color-scheme: dark)");
+    const on = () => setSystemDark(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  useEffect(() => { document.documentElement.dataset.theme = resolveTheme(theme, systemDark); }, [theme, systemDark]);
 
   // ⌘C on a selection copies text with no leading indentation.
   useEffect(() => {
@@ -57,6 +69,7 @@ export default function App() {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     const read = (v: Settings) => {
       setMode(v.settings.thinking as ThinkingMode);
+      setTheme(v.settings.theme);
       setSendKey(v.settings.send_key === "cmd_return" ? "cmd_return" : "return");
       setPanes(v.settings.subagent_panes === "hidden" || v.settings.subagent_panes === "auto" ? v.settings.subagent_panes : "click");
     };
