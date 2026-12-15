@@ -17,9 +17,9 @@ export type SubagentLine = Base & {
 export type Line = TextLine | ToolLine | ThinkingLine | DividerLine | SubagentLine;
 type NewLine<T = Line> = T extends Line ? Omit<T, "id" | "at"> : never;
 export type ThinkingMode = "hidden" | "timer" | "expanded";
-export interface Chat { lines: Line[]; busy: boolean; running: boolean; exited: boolean; nextId: number; commands: CommandInfo[]; context: { used: number; max: number } | null; models: ModelInfo[]; modes: ModeInfo[]; mode: string | null; model: string | null }
+export interface Chat { lines: Line[]; busy: boolean; running: boolean; exited: boolean; nextId: number; commands: CommandInfo[]; context: { used: number; max: number } | null; models: ModelInfo[]; modes: ModeInfo[]; mode: string | null; model: string | null; subs: Record<string, Chat> }
 
-export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, exited: false, nextId: 1, commands: [], context: null, models: [], modes: [], mode: null, model: null });
+export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, exited: false, nextId: 1, commands: [], context: null, models: [], modes: [], mode: null, model: null, subs: {} });
 
 function add(chat: Chat, line: NewLine, at: number): Chat {
   return { ...chat, lines: [...chat.lines, { ...line, id: chat.nextId, at } as Line], nextId: chat.nextId + 1 };
@@ -67,7 +67,17 @@ export function userSent(chat: Chat, text: string, now = Date.now()): Chat {
   return { ...push(chat, "user", text, now), busy: true };
 }
 
+const ROUTED = new Set(["text_delta", "assistant_text", "assistant_thinking", "tool_call", "tool_result"]);
+
 export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
+  // A subagent's own messages go to its thread, found by `parent_tool_use_id` (spike 6.2).
+  if (ROUTED.has(e.kind) && "parent_tool_use_id" in e && e.parent_tool_use_id) {
+    // The call a subagent uses to hand its answer back is shown as the answer, not as a tool row.
+    if (e.kind === "tool_call" && e.name === "SubagentHandback") return chat;
+    const parent = e.parent_tool_use_id;
+    const inner = applyEvent(chat.subs[parent] ?? emptyChat(), { ...e, parent_tool_use_id: null }, now);
+    return { ...chat, subs: { ...chat.subs, [parent]: inner } };
+  }
   switch (e.kind) {
     case "session_started":
       // The start event may carry no list; keep the one asked for before the first message.
@@ -94,12 +104,10 @@ export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
       return updateLast(c, { ...last, tokens: e.estimated_tokens });
     }
     case "assistant_thinking": {
-      if (e.parent_tool_use_id) return chat;
       const { chat: c, last } = openThinking(chat, now);
       return updateLast(c, { ...last, text: e.text || last.text });
     }
     case "tool_call":
-      if (e.parent_tool_use_id) return chat; // subagent traffic goes to its own pane (epic 5)
       if (chat.lines.some((l) => l.role === "tool" && l.toolUseId === e.tool_use_id)) return chat;
       return add(closeThinking(chat, now), { role: "tool", toolUseId: e.tool_use_id, name: e.name, input: e.input, result: null, permission: null }, now);
     case "tool_result":
@@ -192,7 +200,9 @@ export type EntryState = "off" | "idle" | "running" | "waiting";
 export function entryState(chat: Chat | undefined, live: boolean): EntryState {
   if (!chat || !live || !chat.running) return "off";
   if (waitingForApproval(chat)) return "waiting";
-  return chat.busy ? "running" : "idle";
+  // A subagent can outlive the turn: the entry is idle only when every one has reported back (6.5).
+  const subagentRunning = chat.lines.some((l) => l.role === "subagent" && l.status === "running");
+  return chat.busy || subagentRunning ? "running" : "idle";
 }
 
 export const strongest = (states: EntryState[]): EntryState =>

@@ -88,10 +88,12 @@ function Thinking({ line, mode, now }: { line: ThinkingLine; mode: ThinkingMode;
 }
 
 
-function Subagent({ line, now }: { line: SubagentLine; now: number }) {
+function Subagent({ line, now, onOpen }: { line: SubagentLine; now: number; onOpen?: (toolUseId: string | null) => void }) {
   const [open, setOpen] = useState(false);
+  // With a pane available a click opens it; otherwise the answer expands under the row.
+  const click = () => (onOpen ? onOpen(line.toolUseId) : setOpen(!open));
   return (
-    <div className={`subagent ${line.status}`} style={{ marginLeft: (line.depth - 1) * 18 }} onClick={() => setOpen(!open)}>
+    <div className={`subagent ${line.status}`} style={{ marginLeft: (line.depth - 1) * 18 }} onClick={click}>
       <span className="dot" aria-label={line.status} />
       <b>{line.description}</b>
       {line.kind && <span className="sub-kind">{line.kind}</span>}
@@ -104,6 +106,25 @@ function Subagent({ line, now }: { line: SubagentLine; now: number }) {
   );
 }
 
+export function Lines({ chat, mode, now, onAnswer, onOpenPane }: {
+  chat: Chat; mode: ThinkingMode; now: number;
+  onAnswer: (line: ToolLine, d: PermissionDecision, allowed: boolean) => void;
+  onOpenPane?: (toolUseId: string | null) => void;
+}) {
+  return (
+      <section className="chat">
+        {chat.lines.map((l) => {
+          const time = <time className="at">{clock(l.at)}</time>;
+          if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} onAnswer={(d, ok) => onAnswer(l, d, ok)} /></div>;
+          if (l.role === "thinking") return mode === "hidden" ? null : <div key={l.id} className="entry">{time}<Thinking line={l} mode={mode} now={now} /></div>;
+          if (l.role === "subagent") return <div key={l.id} className="entry">{time}<Subagent line={l} now={now} onOpen={onOpenPane} /></div>;
+          if (l.role === "divider") return <div key={l.id} className="divider"><span>{l.label} · {clock(l.at)}</span></div>;
+          return <div key={l.id} data-line={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}{l.role !== "note" && <CopyMessage line={l} />}</div>;
+        })}
+      </section>
+  );
+}
+
 export interface ChatViewProps {
   chat: Chat;
   projectName: string;
@@ -113,13 +134,14 @@ export interface ChatViewProps {
   onSend: () => void;
   onResume: () => void;
   onOption: (o: SessionOption) => void;
+  onOpenPane?: (toolUseId: string | null) => void;
   onAnswer: (line: ToolLine, d: PermissionDecision, allowed: boolean) => void;
   mode: ThinkingMode;
   sendKey: SendKey;
   now: number;
 }
 
-export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onResume, onOption, onAnswer, mode, sendKey, now }: ChatViewProps) {
+export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
   const [cursor, setCursor] = useState(0);
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -137,16 +159,7 @@ export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onRe
 
   return (
     <>
-      <section className="chat">
-        {chat.lines.map((l) => {
-          const time = <time className="at">{clock(l.at)}</time>;
-          if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} onAnswer={(d, ok) => onAnswer(l, d, ok)} /></div>;
-          if (l.role === "thinking") return mode === "hidden" ? null : <div key={l.id} className="entry">{time}<Thinking line={l} mode={mode} now={now} /></div>;
-          if (l.role === "subagent") return <div key={l.id} className="entry">{time}<Subagent line={l} now={now} /></div>;
-          if (l.role === "divider") return <div key={l.id} className="divider"><span>{l.label} · {clock(l.at)}</span></div>;
-          return <div key={l.id} data-line={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}{l.role !== "note" && <CopyMessage line={l} />}</div>;
-        })}
-      </section>
+      <Lines chat={chat} mode={mode} now={now} onAnswer={onAnswer} onOpenPane={onOpenPane} />
       {chat.exited && (
         <div className="ended">
           <span>Session ended.</span>

@@ -383,3 +383,34 @@ describe("mode and model switches (story 2.6)", () => {
     expect(offeredModes(base()).map((m) => m.value)).toEqual(["default", "auto"]);
   });
 });
+
+describe("subagent threads and idle state (stories 6.3 and 6.5)", () => {
+  const start: AgentEvent = { kind: "subagent_started", task_id: "a", tool_use_id: "tu-a", description: "job", subagent_type: "Explore", parent_task_id: null, spawn_depth: 1 };
+  const call = (name: string, parent: string | null): AgentEvent => ({ kind: "tool_call", tool_use_id: `c-${name}`, name, input: { command: "ls" }, parent_tool_use_id: parent });
+
+  it("routes a subagent's messages to its own thread, not the main chat", () => {
+    let c = applyEvent(emptyChat(), start);
+    c = applyEvent(c, call("Bash", "tu-a"));
+    c = applyEvent(c, { kind: "assistant_text", text: "inside", parent_tool_use_id: "tu-a" });
+    c = applyEvent(c, { kind: "assistant_text", text: "outside", parent_tool_use_id: null });
+    expect(texts(c)).toEqual(["[subagent a]", "outside"]);
+    expect(texts(c.subs["tu-a"])).toEqual(["[Bash]", "inside"]);
+  });
+
+  it("keeps two parallel subagents apart and hides the handback call", () => {
+    let c = applyEvent(emptyChat(), call("Read", "tu-a"));
+    c = applyEvent(c, call("Grep", "tu-b"));
+    c = applyEvent(c, call("SubagentHandback", "tu-a"));
+    expect(Object.keys(c.subs).sort()).toEqual(["tu-a", "tu-b"]);
+    expect(texts(c.subs["tu-a"])).toEqual(["[Read]"]);
+  });
+
+  it("stays running after the turn result until the subagent reports back", () => {
+    let c = userSent(emptyChat(), "go");
+    c = applyEvent(c, start);
+    c = applyEvent(c, { kind: "turn_result", is_error: false, stop_reason: null, cost_usd: null });
+    expect(entryState(c, true)).toBe("running");
+    c = applyEvent(c, { kind: "subagent_finished", task_id: "a", status: "completed", summary: null, answer: "x", total_tokens: null, duration_ms: null });
+    expect(entryState(c, true)).toBe("idle");
+  });
+});

@@ -11,9 +11,11 @@ import { selectionHtml, selectionText } from "./copy";
 import type { SendKey } from "./composer";
 import type { LimitWindow } from "./agent";
 import { StatusBar } from "./StatusBar";
+import { SubagentPane } from "./SubagentPane";
+import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 
-type Settings = { settings: { thinking: string; send_key: string } };
+type Settings = { settings: { thinking: string; send_key: string; subagent_panes: string } };
 const message = (err: unknown) => (err as CommandError).message ?? String(err);
 
 export default function App() {
@@ -23,10 +25,13 @@ export default function App() {
   const [chats, setChats] = useState<Record<string, Chat>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const live = useRef(new Set<string>());
+  const panesRef = useRef<"hidden" | "click" | "auto">("click");
   const [, force] = useState(0);
   const [mode, setMode] = useState<ThinkingMode>("timer");
   const [sendKey, setSendKey] = useState<SendKey>("return");
   const [now, setNow] = useState(Date.now());
+  const [panes, setPanes] = useState<"hidden" | "click" | "auto">("click");
+  const [pane, setPane] = useState<Record<string, string | null>>({});
   const [windows, setWindows] = useState<LimitWindow[]>([]);
 
   const update = (id: string, f: (c: Chat) => Chat) => setChats((m) => ({ ...m, [id]: f(m[id] ?? emptyChat()) }));
@@ -50,6 +55,7 @@ export default function App() {
     const read = (v: Settings) => {
       setMode(v.settings.thinking as ThinkingMode);
       setSendKey(v.settings.send_key === "cmd_return" ? "cmd_return" : "return");
+      setPanes(v.settings.subagent_panes === "hidden" || v.settings.subagent_panes === "auto" ? v.settings.subagent_panes : "click");
     };
     void invoke<Settings>("settings_get").then(read);
     const un = listen<Settings>("settings_changed", ({ payload }) => read(payload));
@@ -60,6 +66,10 @@ export default function App() {
     const un = listen<EntryEvent>("entry_event", ({ payload }) => {
       update(payload.entry_id, (c) => applyEvent(c, payload.event));
       const ev = payload.event;
+      // "auto": the pane opens by itself for the first subagent of an entry.
+      if (ev.kind === "subagent_started" && ev.tool_use_id && panesRef.current === "auto") {
+        setPane((p) => (p[payload.entry_id] ? p : { ...p, [payload.entry_id]: ev.tool_use_id }));
+      }
       if (ev.kind === "usage_report" || ev.kind === "rate_limit") setWindows((w) => mergeWindows(w, ev.windows));
       // Ask for fresh numbers after each turn, so the meters match what /context and /usage would say.
       if (ev.kind === "turn_result") void refreshReports(payload.entry_id);
@@ -204,12 +214,15 @@ export default function App() {
   }, [path, turns]);
 
   const states = Object.fromEntries(projects.flatMap((p) => p.entries).map((e) => [e.id, entryState(chats[e.id], live.current.has(e.id))]));
+  panesRef.current = panes;
   const current = findEntry(projects, selected);
   const chat = (selected && chats[selected]) || emptyChat();
+  const openId = selected ? pane[selected] ?? null : null;
+  const openLine = openId ? (chat.lines.find((l) => l.role === "subagent" && l.toolUseId === openId) as SubagentLine | undefined) : undefined;
   const isLive = !!selected && live.current.has(selected) && chat.running;
 
   return (
-    <main className="app">
+    <main className={`app${openLine ? " with-pane" : ""}`}>
       <Sidebar projects={projects} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id) => void addAgent(id)} onRemoveEntry={(id) => void removeEntry(id)} />
       <div className="main">
         {current && current.entry.kind === "agent" ? (
@@ -223,6 +236,7 @@ export default function App() {
               onDraft={(t) => setDraft(selected!, t)}
               onSend={() => void send()}
               onOption={(o) => void setOption(o)}
+              onOpenPane={panes === "hidden" ? undefined : (id) => selected && setPane((p) => ({ ...p, [selected]: p[selected] === id ? null : id }))}
               onResume={() => void startSession(selected!, current.project.path)}
               onAnswer={(l, d, ok) => void answer(l, d, ok)}
               mode={mode}
@@ -235,6 +249,9 @@ export default function App() {
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>
         )}
       </div>
+      {openLine && selected && (
+        <SubagentPane line={openLine} chat={chat} mode={mode} now={now} onClose={() => setPane((p) => ({ ...p, [selected]: null }))} onAnswer={(l, d, ok) => void answer(l, d, ok)} />
+      )}
     </main>
   );
 }
