@@ -284,6 +284,7 @@ export default function App() {
             <ChatView
               chat={chat}
               projectName={current.project.name}
+              project={current.project}
               live={isLive}
               draft={drafts[selected!] ?? ""}
               onDraft={(t) => setDraft(selected!, t)}

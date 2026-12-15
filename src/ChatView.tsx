@@ -7,6 +7,8 @@ import { CopyButton } from "./CopyButton";
 import { renderedText } from "./copy";
 import { keyAction, rowsFor, type SendKey } from "./composer";
 import { insertCommand, matches, slashQuery } from "./slash";
+import { Avatar, useIdentity } from "./Avatar";
+import type { Project } from "./projects";
 
 // Two ways to copy a message: formatted (the agent's Markdown, as written) and plain (the text
 // as read, with no markup and no indentation). Your own messages are copied as typed.
@@ -128,6 +130,7 @@ export function Lines({ chat, mode, now, onAnswer, onOpenPane }: {
 export interface ChatViewProps {
   chat: Chat;
   projectName: string;
+  project: Project;
   live: boolean;
   draft: string;
   onDraft: (text: string) => void;
@@ -141,11 +144,12 @@ export interface ChatViewProps {
   now: number;
 }
 
-export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
+export function ChatView({ chat, projectName, project, live, draft, onDraft, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
   const [cursor, setCursor] = useState(0);
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
+  const identity = useIdentity(project);
   const q = slashQuery(draft, cursor);
   const options = q && !dismissed ? matches(chat.commands, q.query) : [];
   useEffect(() => { setPick(0); setDismissed(false); }, [q?.query]);
@@ -160,6 +164,9 @@ export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onRe
   return (
     <>
       <Lines chat={chat} mode={mode} now={now} onAnswer={onAnswer} onOpenPane={onOpenPane} />
+      <div className="idbar" style={{ ["--project" as string]: identity.color }}>
+        <Avatar project={project} size={16} /><b>{projectName}</b>
+      </div>
       {chat.exited && (
         <div className="ended">
           <span>Session ended.</span>
@@ -194,7 +201,7 @@ export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onRe
           )}
         </div>
       )}
-      <footer>
+      <footer style={{ ["--project" as string]: identity.color }}>
         {options.length > 0 && (
           <ul className="slash" role="listbox">
             {options.map((c, n) => (
