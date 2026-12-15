@@ -86,3 +86,11 @@ footer { position: relative; }
 .sub-answer { margin-top: 6px; white-space: pre-wrap; opacity: .9; }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .subagent.running .dot { animation: none; } }
+.status .spacer { flex: 1; }
+.status { align-items: center; }
+.meter { display: inline-flex; align-items: center; gap: 5px; }
+.meter.warn { color: #d29922; } .meter.critical { color: #f85149; }
+.ring svg { vertical-align: middle; margin-right: 3px; }
+.ring .track { fill: none; stroke: color-mix(in srgb, currentColor 20%, transparent); stroke-width: 2.5; }
+.ring .arc { fill: none; stroke: #3fb950; stroke-width: 2.5; stroke-linecap: round; }
+.ring.warn .arc { stroke: #d29922; } .ring.critical .arc { stroke: #f85149; }

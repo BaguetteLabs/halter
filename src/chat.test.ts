@@ -271,3 +271,33 @@ describe("subagent rows (story 6.1)", () => {
     expect(c.lines).toHaveLength(3);
   });
 });
+
+import { contextPercent, mergeWindows, resetText, severity } from "./meters";
+
+describe("meters (stories 7.2 and 7.3)", () => {
+  it("computes the context ring from the report", () => {
+    const c = applyEvent(emptyChat(), { kind: "context_report", used_tokens: 17608, max_tokens: 1000000 });
+    expect(c.context).toEqual({ used: 17608, max: 1000000 });
+    expect(contextPercent(17608, 1000000)).toBeCloseTo(1.76, 1);
+    expect(contextPercent(1, 0)).toBeNull();
+  });
+
+  it("colors by severity", () => {
+    expect([severity(10), severity(70), severity(89), severity(90)]).toEqual(["ok", "warn", "warn", "critical"]);
+  });
+
+  it("merges reports by window name and keeps 5h and Week first", () => {
+    const first = [{ name: "Fable", utilization: 6, resets_at: null }, { name: "Week", utilization: 86, resets_at: "x" }];
+    const next = [{ name: "5h", utilization: 3, resets_at: null }, { name: "Week", utilization: 87, resets_at: null }];
+    const m = mergeWindows(first, next);
+    expect(m.map((w) => [w.name, w.utilization])).toEqual([["5h", 3], ["Week", 87], ["Fable", 6]]);
+    expect(m[1].resets_at).toBe("x"); // an update without a reset time keeps the known one
+  });
+
+  it("says when a window resets, from an ISO date or epoch seconds", () => {
+    const now = Date.parse("2026-12-15T10:00:00Z");
+    expect(resetText("2026-12-15T10:30:00Z", now)).toBe("resets in 30 min");
+    expect(resetText(String((now + 3 * 3600_000) / 1000), now)).toBe("resets in 3 h");
+    expect(resetText(null, now)).toBeNull();
+  });
+});

@@ -85,12 +85,17 @@ fn commands_from(v: &Value, terminal_only: &[String]) -> Vec<CommandInfo> {
         .collect()
 }
 
+/// Readable names for the CLI's window keys. Model names from `model_scoped` pass through.
+fn window_label(key: &str) -> String {
+    match key { "five_hour" => "5h".into(), "seven_day" => "Week".into(), other => other.to_string() }
+}
+
 fn windows_from_rate_limits(r: &Value) -> Vec<LimitWindow> {
     let mut out = Vec::new();
     if let Some(map) = r.as_object() {
         for (name, w) in map {
             if let Some(util) = w.get("utilization").and_then(Value::as_f64) {
-                out.push(LimitWindow { name: name.clone(), utilization: util, resets_at: s(w, "resets_at") });
+                out.push(LimitWindow { name: window_label(name), utilization: util, resets_at: s(w, "resets_at") });
             }
         }
     }
@@ -243,7 +248,7 @@ pub fn parse_line(line: &str) -> Parsed {
                 .map(|m| {
                     m.iter()
                         // The stream gives 0 to 1; reports give 0 to 100. Halter uses 0 to 100.
-                        .filter_map(|(k, w)| Some(LimitWindow { name: k.clone(), utilization: w.get("utilization")?.as_f64()? * 100.0, resets_at: None }))
+                        .filter_map(|(k, w)| Some(LimitWindow { name: window_label(k), utilization: w.get("utilization")?.as_f64()? * 100.0, resets_at: w.get("resetsAt").and_then(Value::as_i64).map(|t| t.to_string()) }))
                         .collect()
                 })
                 .unwrap_or_default();
@@ -584,6 +589,7 @@ mod tests {
         let AgentEvent::UsageReport { windows } = report_event(ReportKind::Usage, &usage) else { panic!() };
         assert_eq!(windows.len(), 3);
         assert!(windows.iter().any(|w| w.name == "Fable" && w.utilization == 2.0));
+        assert!(windows.iter().any(|w| w.name == "5h" && w.utilization == 8.0) && windows.iter().any(|w| w.name == "Week"));
         let ctx = json!({"totalTokens":17608,"maxTokens":1000000});
         assert_eq!(report_event(ReportKind::Context, &ctx), AgentEvent::ContextReport { used_tokens: 17608, max_tokens: 1000000 });
         let line: Value = serde_json::from_str(&report_request_line("a", ReportKind::Usage)).unwrap();

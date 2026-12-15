@@ -9,6 +9,9 @@ import { Sidebar } from "./Sidebar";
 import { findEntry, type Project } from "./projects";
 import { selectionHtml, selectionText } from "./copy";
 import type { SendKey } from "./composer";
+import type { LimitWindow } from "./agent";
+import { StatusBar } from "./StatusBar";
+import { mergeWindows } from "./meters";
 
 type Settings = { settings: { thinking: string; send_key: string } };
 const message = (err: unknown) => (err as CommandError).message ?? String(err);
@@ -24,6 +27,7 @@ export default function App() {
   const [mode, setMode] = useState<ThinkingMode>("timer");
   const [sendKey, setSendKey] = useState<SendKey>("return");
   const [now, setNow] = useState(Date.now());
+  const [windows, setWindows] = useState<LimitWindow[]>([]);
 
   const update = (id: string, f: (c: Chat) => Chat) => setChats((m) => ({ ...m, [id]: f(m[id] ?? emptyChat()) }));
 
@@ -55,6 +59,10 @@ export default function App() {
   useEffect(() => {
     const un = listen<EntryEvent>("entry_event", ({ payload }) => {
       update(payload.entry_id, (c) => applyEvent(c, payload.event));
+      const ev = payload.event;
+      if (ev.kind === "usage_report" || ev.kind === "rate_limit") setWindows((w) => mergeWindows(w, ev.windows));
+      // Ask for fresh numbers after each turn, so the meters match what /context and /usage would say.
+      if (ev.kind === "turn_result") void refreshReports(payload.entry_id);
       if (payload.event.kind === "agent_exited") { live.current.delete(payload.entry_id); force((n) => n + 1); }
     });
     return () => void un.then((f) => f());
@@ -70,6 +78,10 @@ export default function App() {
     })();
   }, []);
 
+  function refreshReports(entryId: string) {
+    for (const report of ["context", "usage"]) void invoke("agent_request", { entryId, report }).catch(() => {});
+  }
+
   async function select(entryId: string, list = projects) {
     setSelected(entryId);
     void invoke("last_entry_set", { id: entryId });
@@ -79,6 +91,7 @@ export default function App() {
     update(entryId, (c) => c);
     try {
       await invoke("agent_start", { entryId, cwd: hit.project.path });
+      refreshReports(entryId);
     } catch (err) {
       live.current.delete(entryId);
       update(entryId, (c) => withNote({ ...c, running: false }, message(err)));
@@ -168,7 +181,7 @@ export default function App() {
               sendKey={sendKey}
               now={now}
             />
-            {git && <div className="status"><span title="Git branch">⎇ {git.branch}</span><span>{git.changed === 0 ? "clean" : `${git.changed} changed`}</span></div>}
+            <StatusBar git={git} context={chat.context} windows={windows} now={now} />
           </>
         ) : (
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>

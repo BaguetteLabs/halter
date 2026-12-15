@@ -17,9 +17,9 @@ export type SubagentLine = Base & {
 export type Line = TextLine | ToolLine | ThinkingLine | DividerLine | SubagentLine;
 type NewLine<T = Line> = T extends Line ? Omit<T, "id" | "at"> : never;
 export type ThinkingMode = "hidden" | "timer" | "expanded";
-export interface Chat { lines: Line[]; busy: boolean; running: boolean; nextId: number; commands: CommandInfo[] }
+export interface Chat { lines: Line[]; busy: boolean; running: boolean; nextId: number; commands: CommandInfo[]; context: { used: number; max: number } | null }
 
-export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, nextId: 1, commands: [] });
+export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, nextId: 1, commands: [], context: null });
 
 function add(chat: Chat, line: NewLine, at: number): Chat {
   return { ...chat, lines: [...chat.lines, { ...line, id: chat.nextId, at } as Line], nextId: chat.nextId + 1 };
@@ -72,6 +72,8 @@ export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
     case "session_started":
       // The start event may carry no list; keep the one asked for before the first message.
       return e.commands.length > 0 ? { ...chat, commands: e.commands } : chat;
+    case "context_report":
+      return { ...chat, context: { used: e.used_tokens, max: e.max_tokens } };
     case "commands_changed":
       return { ...chat, commands: e.commands };
     case "text_delta":
