@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, foldGutter, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
@@ -10,6 +10,7 @@ import { css } from "@codemirror/lang-css";
 import { html } from "@codemirror/lang-html";
 import { rust } from "@codemirror/lang-rust";
 import { python } from "@codemirror/lang-python";
+import { xml } from "@codemirror/lang-xml";
 import type { Lang } from "./lang";
 
 // Colors come from the theme variables, so the viewer follows the theme.
@@ -34,6 +35,7 @@ function language(lang: Lang): Extension[] {
     case "html": return [html()];
     case "rust": return [rust()];
     case "python": return [python()];
+    case "xml": return [xml()];
     default: return [];
   }
 }
@@ -51,6 +53,7 @@ export function CodeView({ text, lang }: { text: string; lang: Lang }) {
           EditorState.readOnly.of(true),
           EditorView.editable.of(false),
           lineNumbers(),
+          foldGutter(), // fold arrows for JSON, XML and code (story 5.2)
           syntaxHighlighting(highlight),
           ...language(lang),
           EditorView.theme({

@@ -576,6 +576,7 @@ describe("files viewer helpers (story 5.1)", () => {
   it("picks a language from the file name only", () => {
     expect([langOf("src/App.tsx"), langOf("a/b/main.rs"), langOf("package.json"), langOf("x.py"), langOf("Makefile"), langOf("notes.MD")])
       .toEqual(["tsx", "rust", "json", "python", "text", "markdown"]);
+    expect([langOf("a.xml"), langOf("icon.svg")]).toEqual(["xml", "xml"]);
     expect(isMarkdown("README.md")).toBe(true);
   });
 

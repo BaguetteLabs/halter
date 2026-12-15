@@ -1,10 +1,10 @@
 // Which language a file is, from its name (story 5.1). Only the name is used, never the content.
-export type Lang = "javascript" | "typescript" | "tsx" | "jsx" | "json" | "markdown" | "css" | "html" | "rust" | "python" | "text";
+export type Lang = "javascript" | "typescript" | "tsx" | "jsx" | "json" | "markdown" | "css" | "html" | "rust" | "python" | "xml" | "text";
 
 const BY_EXT: Record<string, Lang> = {
   js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "jsx", ts: "typescript", tsx: "tsx",
   json: "json", jsonc: "json", md: "markdown", markdown: "markdown", css: "css", html: "html", htm: "html",
-  rs: "rust", py: "python",
+  rs: "rust", py: "python", xml: "xml", svg: "xml", plist: "xml", xsd: "xml",
 };
 
 export function langOf(path: string): Lang {
