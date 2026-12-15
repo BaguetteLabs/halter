@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod drafts;
+pub mod files;
 pub mod git;
 pub mod logo;
 pub mod projects;
@@ -138,6 +139,12 @@ fn project_customize(id: String, name: Option<String>, color: Option<String>, lo
         .map_err(|message| CommandError { code: "invalid_input", message })
 }
 
+/// Files of a project that match a few letters, best first. Names only.
+#[tauri::command]
+async fn project_files(path: String, query: String) -> Vec<String> {
+    tokio::task::spawn_blocking(move || files::search(std::path::Path::new(&path), &query, 8)).await.unwrap_or_default()
+}
+
 #[tauri::command]
 fn drafts_get() -> std::collections::BTreeMap<String, String> { drafts::load(&settings::root_dir()) }
 
@@ -220,7 +227,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, project_logo, project_customize, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, project_files, project_logo, project_customize, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

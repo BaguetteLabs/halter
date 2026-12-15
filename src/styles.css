@@ -197,3 +197,6 @@ footer { position: relative; }
 .field input[type="color"] { padding: 0; width: 3em; height: 1.8em; }
 .idbar { display: flex; align-items: center; gap: 6px; padding: 4px 14px; font-size: 12px; border-top: 2px solid var(--project, var(--line)); }
 footer textarea:focus { outline: none; border-color: var(--project, var(--accent)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--project, var(--accent)) 35%, transparent); }
+.chips { position: absolute; bottom: calc(100% - 2px); left: 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 8px; border-radius: 999px; font-size: 12px; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+.chip button { border: 0; background: none; padding: 0 4px; cursor: pointer; }

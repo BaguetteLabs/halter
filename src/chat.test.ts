@@ -537,3 +537,25 @@ describe("project color (story 3.4)", () => {
     expect(initial("  vigie")).toBe("V");
   });
 });
+
+import { atQuery, insertMention, mentionsIn, removeMention } from "./mentions";
+
+describe("@ file mentions (story 2.2)", () => {
+  it("opens on @ after a space or at the start, not inside an email address", () => {
+    expect(atQuery("look at @src/ch", 15)).toEqual({ query: "src/ch", start: 8 });
+    expect(atQuery("@a", 2)).toEqual({ query: "a", start: 0 });
+    expect(atQuery("mail me@host", 12)).toBeNull();
+    expect(atQuery("done @a.ts and", 14)).toBeNull();
+  });
+
+  it("inserts the chosen path and lists the chips found in the draft", () => {
+    const r = insertMention("fix @ch", 7, 4, "src/chat.ts");
+    expect(r).toEqual({ text: "fix @src/chat.ts ", cursor: 17 });
+    expect(mentionsIn("fix @src/chat.ts and @README.md now @x")).toEqual(["src/chat.ts", "README.md"]);
+  });
+
+  it("removes one chip without touching the rest", () => {
+    expect(removeMention("fix @src/chat.ts and @README.md now", "src/chat.ts")).toBe("fix and @README.md now");
+    expect(removeMention("@a.ts only", "a.ts")).toBe("only");
+  });
+});

@@ -7,6 +7,8 @@ import { CopyButton } from "./CopyButton";
 import { renderedText } from "./copy";
 import { keyAction, rowsFor, type SendKey } from "./composer";
 import { insertCommand, matches, slashQuery } from "./slash";
+import { atQuery, insertMention, mentionsIn, removeMention } from "./mentions";
+import { invoke } from "@tauri-apps/api/core";
 import { Avatar, useIdentity } from "./Avatar";
 import type { Project } from "./projects";
 
@@ -151,12 +153,26 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, onS
   const area = useRef<HTMLTextAreaElement>(null);
   const identity = useIdentity(project);
   const q = slashQuery(draft, cursor);
-  const options = q && !dismissed ? matches(chat.commands, q.query) : [];
-  useEffect(() => { setPick(0); setDismissed(false); }, [q?.query]);
+  const slash = q && !dismissed ? matches(chat.commands, q.query) : [];
+  const at = !q && !dismissed ? atQuery(draft, cursor) : null;
+  const [files, setFiles] = useState<string[]>([]);
+  useEffect(() => {
+    if (!at) { setFiles([]); return; }
+    let on = true;
+    const t = setTimeout(() => void invoke<string[]>("project_files", { path: project.path, query: at.query }).then((f) => on && setFiles(f)).catch(() => {}), 120);
+    return () => { on = false; clearTimeout(t); };
+  }, [at?.query, at !== null, project.path]);
+  // One popup at a time: commands after a `/`, files after an `@`.
+  const items = slash.length > 0 ? slash.map((c) => ({ name: `/${c.name}`, detail: c.description })) : files.map((f) => ({ name: `@${f}`, detail: null as string | null }));
+  useEffect(() => { setPick(0); setDismissed(false); }, [q?.query, at?.query]);
 
-  function choose(name: string) {
-    if (!q) return;
-    const r = insertCommand(draft, cursor, q.start, name);
+  function choose(i: number) {
+    const hit = items[i];
+    if (!hit) return;
+    const r = slash.length > 0 && q
+      ? insertCommand(draft, cursor, q.start, hit.name.slice(1))
+      : at ? insertMention(draft, cursor, at.start, hit.name.slice(1)) : null;
+    if (!r) return;
     onDraft(r.text);
     requestAnimationFrame(() => { area.current?.setSelectionRange(r.cursor, r.cursor); setCursor(r.cursor); area.current?.focus(); });
   }
@@ -202,14 +218,21 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, onS
         </div>
       )}
       <footer style={{ ["--project" as string]: identity.color }}>
-        {options.length > 0 && (
+        {items.length > 0 && (
           <ul className="slash" role="listbox">
-            {options.map((c, n) => (
-              <li key={c.name} role="option" aria-selected={n === pick} className={n === pick ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); choose(c.name); }}>
-                <b>/{c.name}</b> {c.description && <span>{c.description}</span>}
+            {items.map((c, n) => (
+              <li key={c.name} role="option" aria-selected={n === pick} className={n === pick ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); choose(n); }}>
+                <b>{c.name}</b> {c.detail && <span>{c.detail}</span>}
               </li>
             ))}
           </ul>
+        )}
+        {mentionsIn(draft).length > 0 && (
+          <div className="chips">
+            {mentionsIn(draft).map((m) => (
+              <span key={m} className="chip" title={m}>@{m.split("/").pop()}<button aria-label={`Remove ${m}`} onClick={() => onDraft(removeMention(draft, m))}>×</button></span>
+            ))}
+          </div>
         )}
         <textarea
           ref={area}
@@ -225,12 +248,12 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, onS
           autoCapitalize="sentences"
           autoFocus
           onKeyDown={(e) => {
-            if (options.length > 0) {
-              if (e.key === "ArrowDown") { e.preventDefault(); setPick((pick + 1) % options.length); return; }
-              if (e.key === "ArrowUp") { e.preventDefault(); setPick((pick + options.length - 1) % options.length); return; }
-              // Return completes a partial name, but a full name falls through and sends.
-              const exact = options[pick].name === q?.query;
-              if (e.key === "Tab" || (e.key === "Enter" && !e.nativeEvent.isComposing && !exact)) { e.preventDefault(); choose(options[pick].name); return; }
+            if (items.length > 0) {
+              if (e.key === "ArrowDown") { e.preventDefault(); setPick((pick + 1) % items.length); return; }
+              if (e.key === "ArrowUp") { e.preventDefault(); setPick((pick + items.length - 1) % items.length); return; }
+              // Return completes a partial name, but a full command name falls through and sends.
+              const exact = slash.length > 0 && slash[pick]?.name === q?.query;
+              if (e.key === "Tab" || (e.key === "Enter" && !e.nativeEvent.isComposing && !exact)) { e.preventDefault(); choose(pick); return; }
               if (e.key === "Escape") { e.preventDefault(); setDismissed(true); return; }
             }
             const act = keyAction({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, metaKey: e.metaKey }, sendKey);
