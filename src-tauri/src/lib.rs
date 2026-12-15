@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod drafts;
 pub mod git;
 pub mod projects;
 pub mod settings;
@@ -101,6 +102,12 @@ async fn entry_remove(entries: State<'_, Entries>, entry_id: String) -> Result<V
 }
 
 #[tauri::command]
+fn drafts_get() -> std::collections::BTreeMap<String, String> { drafts::load(&settings::root_dir()) }
+
+#[tauri::command]
+fn draft_set(entry_id: String, text: String) { let _ = drafts::set(&settings::root_dir(), &entry_id, &text); }
+
+#[tauri::command]
 fn projects_get() -> Vec<projects::Project> { projects::load(&settings::root_dir()) }
 
 #[tauri::command]
@@ -176,7 +183,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, git_status, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, git_status, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

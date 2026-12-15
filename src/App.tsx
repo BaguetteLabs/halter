@@ -75,6 +75,7 @@ export default function App() {
     void (async () => {
       const list = await invoke<Project[]>("projects_get");
       setProjects(list);
+      setDrafts(await invoke<Record<string, string>>("drafts_get").catch(() => ({})));
       const last = await invoke<string | null>("last_entry_get");
       if (last && findEntry(list, last)) void select(last, list);
     })();
@@ -159,11 +160,19 @@ export default function App() {
     }
   }
 
+  // Unsent text is saved shortly after typing stops, so a restart does not lose it.
+  const saveTimer = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  function setDraft(entryId: string, text: string) {
+    setDrafts((d) => ({ ...d, [entryId]: text }));
+    clearTimeout(saveTimer.current[entryId]);
+    saveTimer.current[entryId] = setTimeout(() => void invoke("draft_set", { entryId, text }), text === "" ? 0 : 400);
+  }
+
   async function send() {
     const id = selected;
     const text = (id && drafts[id]?.trim()) || "";
     if (!id || !text || chats[id]?.busy) return;
-    setDrafts((d) => ({ ...d, [id]: "" }));
+    setDraft(id, "");
     update(id, (c) => userSent(c, text));
     try {
       await invoke("agent_send", { entryId: id, text });
@@ -202,7 +211,7 @@ export default function App() {
               projectName={current.project.name}
               live={isLive}
               draft={drafts[selected!] ?? ""}
-              onDraft={(t) => setDrafts((d) => ({ ...d, [selected!]: t }))}
+              onDraft={(t) => setDraft(selected!, t)}
               onSend={() => void send()}
               onResume={() => void startSession(selected!, current.project.path)}
               onAnswer={(l, d, ok) => void answer(l, d, ok)}
