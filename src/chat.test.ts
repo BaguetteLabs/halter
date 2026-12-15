@@ -559,3 +559,13 @@ describe("@ file mentions (story 2.2)", () => {
     expect(removeMention("@a.ts only", "a.ts")).toBe("only");
   });
 });
+
+import { fromBase64 } from "./base64";
+
+describe("terminal output decoding (story 4.1)", () => {
+  it("turns base64 into the original bytes, including non-text bytes", () => {
+    expect(Array.from(fromBase64("aGVsbG8="))).toEqual([104, 101, 108, 108, 111]);
+    expect(Array.from(fromBase64("G1sxbQ=="))).toEqual([27, 91, 49, 109]); // ESC [ 1 m
+    expect(fromBase64("")).toHaveLength(0);
+  });
+});

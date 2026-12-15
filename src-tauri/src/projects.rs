@@ -84,12 +84,17 @@ pub fn set_session(root: &Path, entry_id: &str, session_id: &str) -> std::io::Re
 }
 
 /// Adds an agent entry to a project. A project can hold several (FR-18), each with its own session.
-pub fn add_agent(root: &Path, project_id: &str) -> std::io::Result<(Vec<Project>, Option<String>)> {
+pub fn add_agent(root: &Path, project_id: &str) -> std::io::Result<(Vec<Project>, Option<String>)> { add_entry(root, project_id, "agent") }
+
+/// Adds an entry of a kind: "agent" or "terminal". An unknown kind adds nothing.
+pub fn add_entry(root: &Path, project_id: &str, kind: &str) -> std::io::Result<(Vec<Project>, Option<String>)> {
     let mut projects = load(root);
     let mut new_id = None;
+    if !matches!(kind, "agent" | "terminal") { return Ok((projects, None)); }
     if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
         let id = uuid::Uuid::new_v4().to_string();
-        p.entries.push(EntryRec { id: id.clone(), kind: "agent".into(), agent_kind: Some("claude".into()), session_id: None });
+        let agent_kind = (kind == "agent").then(|| "claude".to_string());
+        p.entries.push(EntryRec { id: id.clone(), kind: kind.into(), agent_kind, session_id: None });
         new_id = Some(id);
         save(root, &projects)?;
     }
@@ -181,6 +186,17 @@ mod tests {
         assert_eq!(session_of(t.path(), &list[0].entries[0].id), Some("s1".into()));
         assert_eq!(session_of(t.path(), &new_id), Some("s2".into()));
         assert_eq!(add_agent(t.path(), "unknown").unwrap().1, None);
+    }
+
+    #[test]
+    fn a_project_can_hold_a_terminal_entry_and_an_unknown_kind_adds_nothing() {
+        let t = tempfile::tempdir().unwrap();
+        let id = add(t.path(), "/a/one").unwrap()[0].id.clone();
+        let (list, new_id) = add_entry(t.path(), &id, "terminal").unwrap();
+        let e = list[0].entries.iter().find(|e| Some(&e.id) == new_id.as_ref()).unwrap();
+        assert_eq!((e.kind.as_str(), e.agent_kind.clone()), ("terminal", None));
+        assert_eq!(add_entry(t.path(), &id, "files-or-whatever").unwrap().1, None);
+        assert_eq!(load(t.path())[0].entries.len(), 2);
     }
 
     #[test]

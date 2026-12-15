@@ -5,6 +5,7 @@ pub mod git;
 pub mod logo;
 pub mod projects;
 pub mod settings;
+pub mod terminal;
 pub mod telemetry;
 mod state;
 
@@ -17,6 +18,16 @@ use tokio::sync::{Mutex, mpsc};
 /// Live agent entries, keyed by entry id. The core owns every process (RULE-2).
 #[derive(Default)]
 struct Entries(Mutex<HashMap<String, Arc<dyn AgentSession>>>);
+
+/// Live terminals, keyed by entry id.
+#[derive(Default)]
+struct Terminals(std::sync::Mutex<HashMap<String, Arc<terminal::Terminal>>>);
+
+#[derive(Serialize, Clone)]
+struct TermOutput { entry_id: String, data: String }
+
+#[derive(Serialize, Clone)]
+struct TermExit { entry_id: String, code: Option<u32> }
 
 #[derive(Serialize, Clone)]
 struct EntryEvent {
@@ -87,18 +98,19 @@ fn entry_history(entry_id: String, cwd: String) -> Vec<agent::HistoryItem> {
     }
 }
 
-/// Adds an agent entry to a project and returns the list and the new entry id.
+/// Adds an entry ("agent" by default, or "terminal") to a project and returns the list and the new entry id.
 #[tauri::command]
-fn entry_add_agent(project_id: String) -> Result<(Vec<projects::Project>, Option<String>), CommandError> {
-    projects::add_agent(&settings::root_dir(), &project_id).map_err(|e| CommandError { code: "storage", message: e.to_string() })
+fn entry_add_agent(project_id: String, kind: Option<String>) -> Result<(Vec<projects::Project>, Option<String>), CommandError> {
+    projects::add_entry(&settings::root_dir(), &project_id, kind.as_deref().unwrap_or("agent")).map_err(|e| CommandError { code: "storage", message: e.to_string() })
 }
 
 /// Removes one entry and stops its session.
 #[tauri::command]
-async fn entry_remove(entries: State<'_, Entries>, entry_id: String) -> Result<Vec<projects::Project>, CommandError> {
+async fn entry_remove(entries: State<'_, Entries>, terms: State<'_, Terminals>, entry_id: String) -> Result<Vec<projects::Project>, CommandError> {
     let list = projects::remove_entry(&settings::root_dir(), &entry_id).map_err(|e| CommandError { code: "storage", message: e.to_string() })?;
     if !list.iter().flat_map(|p| &p.entries).any(|e| e.id == entry_id) {
         entries.0.lock().await.remove(&entry_id);
+        terms.0.lock().unwrap().remove(&entry_id); // dropping a terminal ends its shell
     }
     Ok(list)
 }
@@ -145,6 +157,47 @@ async fn project_files(path: String, query: String) -> Vec<String> {
     tokio::task::spawn_blocking(move || files::search(std::path::Path::new(&path), &query, 8)).await.unwrap_or_default()
 }
 
+/// Opens the terminal of an entry, or returns what it printed so far when it already runs. The reply
+/// is the scrollback as base64, so a view that was closed can redraw it.
+#[tauri::command]
+fn term_start(app: AppHandle, terms: State<'_, Terminals>, entry_id: String, cwd: String, cols: u16, rows: u16) -> Result<String, CommandError> {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    if let Some(t) = terms.0.lock().unwrap().get(&entry_id) {
+        let _ = t.resize(cols, rows);
+        return Ok(b64.encode(t.replay()));
+    }
+    let path = PathBuf::from(&cwd);
+    if !path.is_dir() {
+        return Err(CommandError { code: "invalid_path", message: format!("{cwd} is not a folder") });
+    }
+    let (a1, a2, id1, id2) = (app.clone(), app, entry_id.clone(), entry_id.clone());
+    // A login shell, so the user's PATH is set even though a GUI app does not inherit it.
+    let t = terminal::Terminal::spawn(
+        &terminal::user_shell(), &["-l"], &path, (cols, rows),
+        move |bytes| { let _ = a1.emit("term_output", TermOutput { entry_id: id1.clone(), data: b64.encode(bytes) }); },
+        move |code| { let _ = a2.emit("term_exit", TermExit { entry_id: id2, code }); },
+    ).map_err(|message| CommandError { code: "terminal_failed", message })?;
+    terms.0.lock().unwrap().insert(entry_id, Arc::new(t));
+    Ok(String::new())
+}
+
+#[tauri::command]
+fn term_write(terms: State<'_, Terminals>, entry_id: String, data: String) {
+    if let Some(t) = terms.0.lock().unwrap().get(&entry_id) { let _ = t.write(data.as_bytes()); }
+}
+
+#[tauri::command]
+fn term_resize(terms: State<'_, Terminals>, entry_id: String, cols: u16, rows: u16) {
+    if let Some(t) = terms.0.lock().unwrap().get(&entry_id) { let _ = t.resize(cols, rows); }
+}
+
+/// Ends the terminal of an entry (after its shell exited, so Return can start a fresh one).
+#[tauri::command]
+fn term_stop(terms: State<'_, Terminals>, entry_id: String) {
+    terms.0.lock().unwrap().remove(&entry_id);
+}
+
 #[tauri::command]
 fn drafts_get() -> std::collections::BTreeMap<String, String> { drafts::load(&settings::root_dir()) }
 
@@ -161,10 +214,10 @@ fn project_add(path: String) -> Result<Vec<projects::Project>, CommandError> {
 
 /// Removes a project and stops its sessions (RULE-2: the core owns the processes).
 #[tauri::command]
-async fn project_remove(entries: State<'_, Entries>, id: String) -> Result<Vec<projects::Project>, CommandError> {
+async fn project_remove(entries: State<'_, Entries>, terms: State<'_, Terminals>, id: String) -> Result<Vec<projects::Project>, CommandError> {
     let (list, gone) = projects::remove(&settings::root_dir(), &id).map_err(|e| CommandError { code: "storage", message: e.to_string() })?;
     let mut live = entries.0.lock().await;
-    for g in gone { live.remove(&g); }
+    for g in gone { live.remove(&g); terms.0.lock().unwrap().remove(&g); }
     Ok(list)
 }
 
@@ -216,6 +269,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Entries::default())
+        .manage(Terminals::default())
         .setup(|app| {
             let store = settings::Store::open(settings::root_dir());
             let handle = app.handle().clone();
@@ -227,7 +281,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, project_files, project_logo, project_customize, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, term_start, term_write, term_resize, term_stop, project_files, project_logo, project_customize, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

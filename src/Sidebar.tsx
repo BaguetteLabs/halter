@@ -10,7 +10,7 @@ export interface SidebarProps {
   onSelect: (entryId: string) => void;
   onAdd: () => void;
   onRemove: (projectId: string) => void;
-  onAddAgent: (projectId: string) => void;
+  onAddAgent: (projectId: string, kind?: "agent" | "terminal") => void;
   onRemoveEntry: (entryId: string) => void;
   onSettings: () => void;
   onCustomize: (projectId: string) => void;
@@ -46,6 +46,7 @@ export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove,
             </span>
             <span className="row-actions">
               <button className="remove" title="Add another agent to this project" onClick={(e) => { e.stopPropagation(); onAddAgent(p.id); }}>+ Agent</button>
+              <button className="remove" title="Open a terminal in this project" onClick={(e) => { e.stopPropagation(); onAddAgent(p.id, "terminal"); }}>+ Terminal</button>
               <button className="remove" title="Remove from Halter" onClick={(e) => { e.stopPropagation(); onRemove(p.id); }}>Remove</button>
             </span>
           </div>

@@ -16,6 +16,7 @@ import { SubagentPane } from "./SubagentPane";
 import { resolveTheme } from "./theme";
 import { SettingsPanel } from "./SettingsPanel";
 import { Customize } from "./Customize";
+import { TerminalView } from "./TerminalView";
 import { paneAfterClick, paneAfterStart } from "./panes";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
@@ -37,6 +38,7 @@ export default function App() {
   const [now, setNow] = useState(Date.now());
   const [theme, setTheme] = useState("auto");
   const [cfg, setCfg] = useState<Record<string, string>>({});
+  const [termRun, setTermRun] = useState(0);
   const [customizing, setCustomizing] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -47,6 +49,13 @@ export default function App() {
   const [windows, setWindows] = useState<LimitWindow[]>([]);
 
   const update = (id: string, f: (c: Chat) => Chat) => setChats((m) => ({ ...m, [id]: f(m[id] ?? emptyChat()) }));
+
+  // A finished terminal restarts with a fresh shell when its Restart button is pressed.
+  useEffect(() => {
+    const on = () => setTermRun((n) => n + 1);
+    window.addEventListener("halter-term-restart", on);
+    return () => window.removeEventListener("halter-term-restart", on);
+  }, []);
 
   // ⌘, opens the settings screen.
   useEffect(() => {
@@ -179,8 +188,8 @@ export default function App() {
     }
   }
 
-  async function addAgent(projectId: string) {
-    const [list, id] = await invoke<[Project[], string | null]>("entry_add_agent", { projectId });
+  async function addAgent(projectId: string, kind: "agent" | "terminal" = "agent") {
+    const [list, id] = await invoke<[Project[], string | null]>("entry_add_agent", { projectId, kind });
     setProjects(list);
     if (id) void select(id, list);
   }
@@ -276,7 +285,7 @@ export default function App() {
 
   return (
     <main className={`app${openLine ? " with-pane" : ""}`}>
-      <Sidebar projects={projects} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id) => void addAgent(id)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} />
+      <Sidebar projects={projects} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} />
       <div className="main">
         {current && current.entry.kind === "agent" ? (
           <>
@@ -298,6 +307,11 @@ export default function App() {
               now={now}
             />
             <StatusBar changed={changedFiles(current.project.entries.map((e) => chats[e.id]).filter((c): c is Chat => !!c), agentName)} git={git} context={chat.context} windows={windows} now={now} />
+          </>
+        ) : current && current.entry.kind === "terminal" ? (
+          <>
+            <header><span className="folder" title={current.project.path}>{current.project.name} · Terminal</span></header>
+            <TerminalView key={`${current.entry.id}:${termRun}`} entryId={current.entry.id} cwd={current.project.path} />
           </>
         ) : (
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>
