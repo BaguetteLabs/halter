@@ -1,0 +1,13 @@
+{"type": "control_response", "response": {"subtype": "success", "request_id": "b", "response": {"mode": "acceptEdits"}}}
+{"type": "system", "subtype": "status"}
+{"type": "control_response", "response": {"subtype": "success", "request_id": "c", "response": {"mode": "plan"}}}
+{"type": "system", "subtype": "status"}
+{"type": "control_response", "response": {"subtype": "error", "request_id": "d", "error": "Cannot set permission mode: must be one of acceptEdits, auto, bypassPermissions, default, dontAsk, plan", "error_code": "invalid_mode"}}
+{"type": "control_response", "response": {"subtype": "success", "request_id": "e", "response": {"model": "claude-sonnet-5-5"}}}
+{"type": "system", "subtype": "commands_changed"}
+{"type": "control_response", "response": {"subtype": "success", "request_id": "f", "response": {"model": "claude-haiku-5-5"}}}
+{"type": "control_response", "response": {"subtype": "error", "request_id": "g", "error": "Model 'nope-1' not found", "error_code": "not_found", "model": "claude-haiku-5-5"}}
+{"type": "system", "subtype": "init", "model": "claude-haiku-5-5", "permissionMode": "plan", "claude_code_version": "2.1.347"}
+{"type": "assistant", "message": {"model": "claude-haiku-5-5", "content": []}}
+{"type": "assistant", "message": {"model": "claude-haiku-5-5", "content": [{"type": "text", "text": "ok"}]}}
+{"type": "result", "subtype": "success", "is_error": false}
