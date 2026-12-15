@@ -55,6 +55,63 @@ pub fn search(root: &Path, query: &str, limit: usize) -> Vec<String> {
     hits.into_iter().take(limit).map(|h| h.1).collect()
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct TreeNode { pub name: String, pub rel: String, pub is_dir: bool }
+
+/// Joins `rel` to `root` and refuses anything that ends up outside `root`, through `..` or through a
+/// symbolic link. Every file read goes through this (the viewer is read-only and project-scoped).
+pub fn safe_join(root: &Path, rel: &str) -> Result<std::path::PathBuf, String> {
+    let root = std::fs::canonicalize(root).map_err(|e| e.to_string())?;
+    let target = std::fs::canonicalize(root.join(rel.trim_start_matches('/'))).map_err(|_| "That file does not exist.".to_string())?;
+    if target.starts_with(&root) { Ok(target) } else { Err("That path is outside the project.".into()) }
+}
+
+/// The direct children of a folder, folders first, then by name. One level only, so a big tree
+/// costs nothing until it is opened.
+pub fn tree(root: &Path, rel_dir: &str) -> Result<Vec<TreeNode>, String> {
+    let dir = safe_join(root, rel_dir)?;
+    let base = std::fs::canonicalize(root).map_err(|e| e.to_string())?;
+    let mut nodes: Vec<TreeNode> = std::fs::read_dir(&dir).map_err(|e| e.to_string())?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name == ".git" || name == ".DS_Store" { return None; }
+            let is_dir = e.path().is_dir();
+            let rel = e.path().strip_prefix(&base).ok()?.to_string_lossy().to_string();
+            Some(TreeNode { name, rel, is_dir })
+        })
+        .collect();
+    nodes.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    Ok(nodes)
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct FileView {
+    /// "text" or "binary".
+    pub kind: &'static str,
+    pub text: String,
+    pub size: u64,
+    /// True when only the first part of a large file is shown.
+    pub truncated: bool,
+}
+
+/// How much of a file the viewer reads at once. Bigger files show their start (story 5.x adds paging).
+pub const VIEW_BYTES: usize = 2 << 20;
+
+pub fn read_view(root: &Path, rel: &str) -> Result<FileView, String> {
+    use std::io::Read;
+    let path = safe_join(root, rel)?;
+    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if !meta.is_file() { return Err("That is a folder.".into()); }
+    let mut buf = Vec::new();
+    std::fs::File::open(&path).and_then(|f| f.take(VIEW_BYTES as u64).read_to_end(&mut buf)).map_err(|e| e.to_string())?;
+    // A NUL byte in the first 8 KB is the usual sign of a binary file.
+    if buf.iter().take(8192).any(|b| *b == 0) {
+        return Ok(FileView { kind: "binary", text: String::new(), size: meta.len(), truncated: false });
+    }
+    Ok(FileView { kind: "text", text: String::from_utf8_lossy(&buf).to_string(), size: meta.len(), truncated: meta.len() as usize > buf.len() })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +142,48 @@ mod tests {
         assert!(hits.contains(&"src/components/ChatView.tsx".to_string()));
         assert_eq!(search(t.path(), "cv", 5)[0], "src/components/ChatView.tsx");
         assert!(search(t.path(), "zzz", 5).is_empty());
+    }
+
+    #[test]
+    fn a_path_outside_the_project_is_refused_even_through_dots_and_links() {
+        let t = project();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.txt"), "s").unwrap();
+        std::os::unix::fs::symlink(outside.path(), t.path().join("link")).unwrap();
+        assert!(safe_join(t.path(), "src/App.tsx").is_ok());
+        assert!(safe_join(t.path(), "../etc/passwd").is_err());
+        assert!(safe_join(t.path(), "link/secret.txt").is_err(), "a symlink out of the project is refused");
+        assert!(read_view(t.path(), "link/secret.txt").is_err());
+        assert!(safe_join(t.path(), "nope.txt").is_err());
+    }
+
+    #[test]
+    fn the_tree_lists_one_level_with_folders_first() {
+        let t = project();
+        let top: Vec<_> = tree(t.path(), "").unwrap().into_iter().map(|n| (n.name, n.is_dir)).collect();
+        assert_eq!(top.first(), Some(&(".github".to_string(), true)));
+        assert!(top.contains(&("README.md".to_string(), false)) && !top.iter().any(|(n, _)| n == ".git"));
+        let src: Vec<_> = tree(t.path(), "src").unwrap().into_iter().map(|n| n.rel).collect();
+        assert_eq!(src, ["src/components", "src/App.tsx", "src/chat.ts"]);
+    }
+
+    #[test]
+    fn text_files_show_their_text_and_binary_files_say_so() {
+        let t = project();
+        std::fs::write(t.path().join("a.txt"), "héllo\n").unwrap();
+        std::fs::write(t.path().join("b.bin"), [0u8, 159, 146, 150]).unwrap();
+        let v = read_view(t.path(), "a.txt").unwrap();
+        assert_eq!((v.kind, v.text.as_str(), v.truncated), ("text", "héllo\n", false));
+        assert_eq!(read_view(t.path(), "b.bin").unwrap().kind, "binary");
+        assert!(read_view(t.path(), "src").is_err());
+    }
+
+    #[test]
+    fn a_large_file_shows_its_start_and_says_it_was_cut() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("big.txt"), vec![b'a'; VIEW_BYTES + 100]).unwrap();
+        let v = read_view(t.path(), "big.txt").unwrap();
+        assert!(v.truncated && v.text.len() == VIEW_BYTES && v.size == (VIEW_BYTES + 100) as u64);
     }
 
     #[test]

@@ -86,11 +86,11 @@ pub fn set_session(root: &Path, entry_id: &str, session_id: &str) -> std::io::Re
 /// Adds an agent entry to a project. A project can hold several (FR-18), each with its own session.
 pub fn add_agent(root: &Path, project_id: &str) -> std::io::Result<(Vec<Project>, Option<String>)> { add_entry(root, project_id, "agent") }
 
-/// Adds an entry of a kind: "agent" or "terminal". An unknown kind adds nothing.
+/// Adds an entry of a kind: "agent", "terminal" or "files". An unknown kind adds nothing.
 pub fn add_entry(root: &Path, project_id: &str, kind: &str) -> std::io::Result<(Vec<Project>, Option<String>)> {
     let mut projects = load(root);
     let mut new_id = None;
-    if !matches!(kind, "agent" | "terminal") { return Ok((projects, None)); }
+    if !matches!(kind, "agent" | "terminal" | "files") { return Ok((projects, None)); }
     if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
         let id = uuid::Uuid::new_v4().to_string();
         let agent_kind = (kind == "agent").then(|| "claude".to_string());

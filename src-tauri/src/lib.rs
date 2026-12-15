@@ -204,6 +204,18 @@ fn term_stop(terms: State<'_, Terminals>, entry_id: String) {
     terms.0.lock().unwrap().remove(&entry_id);
 }
 
+/// One level of a project folder, for the file tree.
+#[tauri::command]
+fn files_tree(path: String, rel: String) -> Result<Vec<files::TreeNode>, CommandError> {
+    files::tree(std::path::Path::new(&path), &rel).map_err(|message| CommandError { code: "invalid_path", message })
+}
+
+/// A file's text for the read-only viewer, or "binary".
+#[tauri::command]
+fn file_read(path: String, rel: String) -> Result<files::FileView, CommandError> {
+    files::read_view(std::path::Path::new(&path), &rel).map_err(|message| CommandError { code: "invalid_path", message })
+}
+
 #[tauri::command]
 fn drafts_get() -> std::collections::BTreeMap<String, String> { drafts::load(&settings::root_dir()) }
 
@@ -287,7 +299,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

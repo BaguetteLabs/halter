@@ -569,3 +569,17 @@ describe("terminal output decoding (story 4.1)", () => {
     expect(fromBase64("")).toHaveLength(0);
   });
 });
+
+import { formatSize, isMarkdown, langOf } from "./lang";
+
+describe("files viewer helpers (story 5.1)", () => {
+  it("picks a language from the file name only", () => {
+    expect([langOf("src/App.tsx"), langOf("a/b/main.rs"), langOf("package.json"), langOf("x.py"), langOf("Makefile"), langOf("notes.MD")])
+      .toEqual(["tsx", "rust", "json", "python", "text", "markdown"]);
+    expect(isMarkdown("README.md")).toBe(true);
+  });
+
+  it("writes sizes people can read", () => {
+    expect([formatSize(12), formatSize(2048), formatSize(5 * 1024 * 1024)]).toEqual(["12 B", "2.0 KB", "5.0 MB"]);
+  });
+});

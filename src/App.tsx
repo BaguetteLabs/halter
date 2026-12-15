@@ -17,6 +17,7 @@ import { resolveTheme } from "./theme";
 import { SettingsPanel } from "./SettingsPanel";
 import { Customize } from "./Customize";
 import { TerminalView } from "./TerminalView";
+import { FilesView } from "./FilesView";
 import { paneAfterClick, paneAfterStart } from "./panes";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
@@ -207,7 +208,7 @@ export default function App() {
     }
   }
 
-  async function addAgent(projectId: string, kind: "agent" | "terminal" = "agent") {
+  async function addAgent(projectId: string, kind: "agent" | "terminal" | "files" = "agent") {
     const [list, id] = await invoke<[Project[], string | null]>("entry_add_agent", { projectId, kind });
     setProjects(list);
     if (id) void select(id, list);
@@ -331,6 +332,11 @@ export default function App() {
           <>
             <header><span className="folder" title={current.project.path}>{current.project.name} · Terminal</span></header>
             <TerminalView key={`${current.entry.id}:${termRun}`} entryId={current.entry.id} cwd={current.project.path} />
+          </>
+        ) : current && current.entry.kind === "files" ? (
+          <>
+            <header><span className="folder" title={current.project.path}>{current.project.name} · Files</span></header>
+            <FilesView key={current.entry.id} cwd={current.project.path} />
           </>
         ) : (
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>
