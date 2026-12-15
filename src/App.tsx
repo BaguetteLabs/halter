@@ -6,6 +6,22 @@ import type { CommandError, EntryEvent, PermissionDecision } from "./agent";
 import { applyEvent, clock, permissionAnswered, withNote, elapsed, emptyChat, userSent, type Chat, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
 import { tail, toolView } from "./tools";
 import { Markdown } from "./markdown";
+import { CopyButton } from "./CopyButton";
+import { renderedText, selectionText } from "./copy";
+
+// Copies the message as shown: agent text from the rendered block, user text as typed.
+function CopyMessage({ line }: { line: { id: number; role: string; text?: string } }) {
+  return (
+    <CopyButton
+      label="Copy"
+      getText={() => {
+        if (line.role !== "agent") return line.text ?? "";
+        const el = document.querySelector<HTMLElement>(`[data-line="${line.id}"] .md`);
+        return el ? renderedText(el) : line.text ?? "";
+      }}
+    />
+  );
+}
 
 function Approval({ line, onAnswer }: { line: ToolLine; onAnswer: (d: PermissionDecision, allowed: boolean) => void }) {
   const p = line.permission;
@@ -76,6 +92,18 @@ export default function App() {
   const [mode, setMode] = useState<ThinkingMode>("timer");
   const [now, setNow] = useState(Date.now());
   const { lines, busy } = chat;
+
+  // ⌘C on a selection copies text with no leading indentation.
+  useEffect(() => {
+    const onCopy = (e: ClipboardEvent) => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || (e.target instanceof HTMLElement && e.target.closest("textarea, input"))) return;
+      e.clipboardData?.setData("text/plain", selectionText(sel));
+      e.preventDefault();
+    };
+    document.addEventListener("copy", onCopy);
+    return () => document.removeEventListener("copy", onCopy);
+  }, []);
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -156,7 +184,7 @@ export default function App() {
           if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} onAnswer={(d, ok) => void answer(l, d, ok)} /></div>;
           if (l.role === "thinking") return mode === "hidden" ? null : <div key={l.id} className="entry">{time}<Thinking line={l} mode={mode} now={now} /></div>;
           if (l.role === "divider") return <div key={l.id} className="divider"><span>{l.label} · {clock(l.at)}</span></div>;
-          return <div key={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}</div>;
+          return <div key={l.id} data-line={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}{l.role !== "note" && <CopyMessage line={l} />}</div>;
         })}
       </section>
       <footer>

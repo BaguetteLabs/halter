@@ -45,3 +45,9 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; }
 .approval { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .approval button.primary { background: #2f81f7; color: #fff; border: 0; }
 .approval.done { opacity: .6; font-size: 12px; }
+.entry { position: relative; }
+.copy { position: absolute; top: 0; right: 0; opacity: 0; font-size: 11px; padding: 2px 8px; transition: opacity .12s; }
+.entry:hover > .copy, .code:hover > .copy { opacity: 1; }
+.code { position: relative; }
+.code > .copy { top: 6px; right: 6px; }
+.code pre { margin: 0 0 10px; }

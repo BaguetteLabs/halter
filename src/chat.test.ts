@@ -162,3 +162,19 @@ describe("approvals (story 1.9)", () => {
     expect(waitingForApproval(c)).toBe(false);
   });
 });
+
+import { cleanProse, dedent } from "./copy";
+
+describe("clean copy (story 1.11)", () => {
+  it("removes shared indentation from code but keeps its structure", () => {
+    expect(dedent("    if (a) {\n      b();\n    }\n")).toBe("if (a) {\n  b();\n}");
+  });
+
+  it("removes all leading spaces from a nested list", () => {
+    expect(cleanProse("  - one\n    - two\n      - three  \n")).toBe("- one\n- two\n- three");
+  });
+
+  it("keeps paragraph breaks", () => {
+    expect(cleanProse("a\n\n\n\n  b")).toBe("a\n\nb");
+  });
+});

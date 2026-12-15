@@ -1,4 +1,7 @@
+import { useRef, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
+import { CopyButton } from "./CopyButton";
+import { dedent } from "./copy";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -15,13 +18,23 @@ export function balance(text: string): string {
   return out;
 }
 
+function Code({ children }: { children?: ReactNode }) {
+  const ref = useRef<HTMLPreElement>(null);
+  return (
+    <div className="code">
+      <CopyButton getText={() => dedent(ref.current?.textContent ?? "")} />
+      <pre ref={ref}>{children}</pre>
+    </div>
+  );
+}
+
 export function Markdown({ text }: { text: string }) {
   return (
     <div className="md">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false, trust: false }], [rehypeHighlight, { detect: false }]]}
-        components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> }}
+        components={{ pre: ({ children }) => <Code>{children}</Code>, a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> }}
       >
         {balance(text)}
       </ReactMarkdown>
