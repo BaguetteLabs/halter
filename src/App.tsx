@@ -14,11 +14,12 @@ import { StatusBar } from "./StatusBar";
 import { changedFiles } from "./changed";
 import { SubagentPane } from "./SubagentPane";
 import { resolveTheme } from "./theme";
+import { SettingsPanel } from "./SettingsPanel";
 import { paneAfterClick, paneAfterStart } from "./panes";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 
-type Settings = { settings: { thinking: string; send_key: string; subagent_panes: string; theme: string } };
+type Settings = { settings: Record<string, unknown> & { thinking: string; send_key: string; subagent_panes: string; theme: string; density: string; chat_width: string } };
 const message = (err: unknown) => (err as CommandError).message ?? String(err);
 
 export default function App() {
@@ -34,6 +35,9 @@ export default function App() {
   const [sendKey, setSendKey] = useState<SendKey>("return");
   const [now, setNow] = useState(Date.now());
   const [theme, setTheme] = useState("auto");
+  const [cfg, setCfg] = useState<Record<string, string>>({});
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [systemDark, setSystemDark] = useState(window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [agents, setAgents] = useState<Record<string, string>>({});
   const [panes, setPanes] = useState<"hidden" | "click" | "auto">("click");
@@ -41,6 +45,22 @@ export default function App() {
   const [windows, setWindows] = useState<LimitWindow[]>([]);
 
   const update = (id: string, f: (c: Chat) => Chat) => setChats((m) => ({ ...m, [id]: f(m[id] ?? emptyChat()) }));
+
+  // ⌘, opens the settings screen.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.metaKey && e.key === ",") { e.preventDefault(); setShowSettings((s) => !s); } };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
+  async function changeSetting(key: string, value: string) {
+    setSettingsError(null);
+    try {
+      await invoke("settings_set", { key, value });
+    } catch (err) {
+      setSettingsError(message(err));
+    }
+  }
 
   // The theme follows the setting, and the system appearance when it says auto.
   useEffect(() => {
@@ -70,6 +90,9 @@ export default function App() {
     const read = (v: Settings) => {
       setMode(v.settings.thinking as ThinkingMode);
       setTheme(v.settings.theme);
+      setCfg(Object.fromEntries(["theme", "density", "chat_width", "subagent_panes", "thinking", "send_key"].map((k) => [k, String(v.settings[k] ?? "")])));
+      document.documentElement.dataset.density = v.settings.density;
+      document.documentElement.dataset.chatWidth = v.settings.chat_width;
       setSendKey(v.settings.send_key === "cmd_return" ? "cmd_return" : "return");
       setPanes(v.settings.subagent_panes === "hidden" || v.settings.subagent_panes === "auto" ? v.settings.subagent_panes : "click");
     };
@@ -241,7 +264,7 @@ export default function App() {
 
   return (
     <main className={`app${openLine ? " with-pane" : ""}`}>
-      <Sidebar projects={projects} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id) => void addAgent(id)} onRemoveEntry={(id) => void removeEntry(id)} />
+      <Sidebar projects={projects} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id) => void addAgent(id)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} />
       <div className="main">
         {current && current.entry.kind === "agent" ? (
           <>
@@ -267,6 +290,7 @@ export default function App() {
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>
         )}
       </div>
+      {showSettings && <SettingsPanel values={cfg} onChange={(k, v) => void changeSetting(k, v)} onClose={() => setShowSettings(false)} error={settingsError} />}
       {openLine && selected && (
         <SubagentPane line={openLine} chat={chat} mode={mode} now={now} onClose={() => setPane((p) => ({ ...p, [selected]: null }))} onAnswer={(l, d, ok) => void answer(l, d, ok)} />
       )}

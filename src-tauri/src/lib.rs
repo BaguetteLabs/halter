@@ -118,6 +118,12 @@ fn agent_kinds() -> Vec<AgentKind> {
     vec![AgentKind { kind: ClaudeAdapter.kind(), display_name: ClaudeAdapter.display_name() }]
 }
 
+/// Changes one setting from the settings screen. The file watcher then tells the UI.
+#[tauri::command]
+fn settings_set(key: String, value: String) -> Result<(), CommandError> {
+    settings::set_key(&settings::root_dir(), &key, &value).map_err(|message| CommandError { code: "invalid_setting", message })
+}
+
 #[tauri::command]
 fn drafts_get() -> std::collections::BTreeMap<String, String> { drafts::load(&settings::root_dir()) }
 
@@ -200,7 +206,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

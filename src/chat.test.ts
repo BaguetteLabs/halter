@@ -498,3 +498,19 @@ describe("theme (story 8.1)", () => {
     }
   });
 });
+
+import { FIELDS, optionsFor } from "./settingsSchema";
+
+describe("settings screen (story 8.3)", () => {
+  it("offers every setting with its allowed values, theme first with the system choice", () => {
+    expect(FIELDS.map((f) => f.key)).toEqual(["theme", "density", "chat_width", "subagent_panes", "thinking", "send_key"]);
+    expect(FIELDS[0].options).toHaveLength(12);
+    expect(FIELDS[0].options[0].value).toBe("auto");
+  });
+
+  it("shows a value the file holds that the screen does not list", () => {
+    const f = FIELDS.find((x) => x.key === "density")!;
+    expect(optionsFor(f, "compact")).toEqual(f.options);
+    expect(optionsFor(f, "tiny")[0]).toEqual({ value: "tiny", label: "tiny" });
+  });
+});

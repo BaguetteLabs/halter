@@ -182,6 +182,39 @@ impl Store {
     pub fn root(&self) -> &Path { &self.root }
 }
 
+/// The settings the settings screen may change, with the values each accepts. `None` means any
+/// short lowercase name (theme names come from the UI's list).
+const EDITABLE: &[(&str, Option<&[&str]>)] = &[
+    ("theme", None),
+    ("density", Some(&["compact", "comfortable"])),
+    ("chat_width", Some(&["full", "column"])),
+    ("subagent_panes", Some(&["hidden", "click", "auto"])),
+    ("thinking", Some(&["hidden", "timer", "expanded"])),
+    ("send_key", Some(&["return", "cmd_return"])),
+];
+
+/// Sets one top-level key in `settings.json`, keeping every other key as it is. The file is
+/// replaced in one step. An unknown key or a value outside its list is refused.
+pub fn set_key(root: &Path, key: &str, value: &str) -> Result<(), String> {
+    let Some((_, allowed)) = EDITABLE.iter().find(|(k, _)| *k == key) else { return Err(format!("{key} cannot be changed here")) };
+    let ok = match allowed {
+        Some(list) => list.contains(&value),
+        None => !value.is_empty() && value.len() <= 40 && value.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
+    };
+    if !ok { return Err(format!("{value} is not a valid value for {key}")); }
+    let path = root.join("settings.json");
+    let mut doc: Value = match std::fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|_| "settings.json is not valid JSON; fix it by hand first".to_string())?,
+        Err(_) => Value::Object(Default::default()),
+    };
+    let Value::Object(map) = &mut doc else { return Err("settings.json must hold an object".into()) };
+    map.insert(key.to_string(), Value::String(value.to_string()));
+    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+    let tmp = root.join("settings.json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
+    std::fs::rename(tmp, path).map_err(|e| e.to_string())
+}
+
 /// Watches the two files and calls `on_change` after each effective change.
 pub fn watch(store: Arc<Store>, on_change: impl Fn(Settings, Vec<String>) + Send + 'static) -> notify::Result<notify::RecommendedWatcher> {
     use notify::{RecursiveMode, Watcher};
@@ -206,6 +239,28 @@ mod tests {
     use std::time::{Duration, Instant};
 
     fn write(dir: &Path, name: &str, text: &str) { std::fs::write(dir.join(name), text).unwrap(); }
+
+    #[test]
+    fn changing_one_setting_keeps_the_rest_of_the_file() {
+        let t = tempfile::tempdir().unwrap();
+        write(t.path(), "settings.json", r#"{ "thinking": "timer", "agents": { "claude": { "permission_mode": "default" } } }"#);
+        set_key(t.path(), "density", "comfortable").unwrap();
+        set_key(t.path(), "thinking", "hidden").unwrap();
+        let (s, _) = load(t.path()).unwrap();
+        assert_eq!((s.density.as_str(), s.thinking.as_str()), ("comfortable", "hidden"));
+        assert_eq!(s.agents["claude"].permission_mode.as_deref(), Some("default"), "other keys survive");
+    }
+
+    #[test]
+    fn a_bad_key_a_bad_value_and_a_damaged_file_are_refused_without_changes() {
+        let t = tempfile::tempdir().unwrap();
+        assert!(set_key(t.path(), "agents", "x").is_err());
+        assert!(set_key(t.path(), "density", "huge").is_err());
+        assert!(set_key(t.path(), "theme", "Not A Theme!").is_err());
+        write(t.path(), "settings.json", "{ nope");
+        assert!(set_key(t.path(), "density", "compact").is_err());
+        assert_eq!(std::fs::read_to_string(t.path().join("settings.json")).unwrap(), "{ nope");
+    }
 
     #[test]
     fn defaults_load_with_no_file() {

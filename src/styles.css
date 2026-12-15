@@ -13,7 +13,7 @@
   --syn-keyword: #C4500F; --syn-string: #2F7D3B; --syn-function: #1F62C4; --syn-number: #96640A;
 }
 body { background: var(--bg); color: var(--fg); }
-:root { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+:root { font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
 body { margin: 0; }
 .app { display: grid; grid-template-columns: 230px 1fr; height: 100vh; }
 .main { display: flex; flex-direction: column; min-height: 0; }
@@ -173,3 +173,15 @@ footer { position: relative; }
   color-scheme: light;
   --bg: #ffffff; --sidebar: #f6f8fa; --panel: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --accent: #0969da; --accent-fg: #ffffff; --success: #1a7f37; --danger: #cf222e; --warning: #9a6700; --syn-keyword: #cf222e; --syn-string: #0a3069; --syn-function: #8250df; --syn-number: #0550ae;
 }
+
+:root[data-density="comfortable"] { font-size: 14px; }
+:root[data-chat-width="column"] .chat .entry, :root[data-chat-width="column"] .chat .divider { max-width: 820px; margin-left: auto; margin-right: auto; }
+.sidebar .spacer { flex: 1; }
+.side-settings { margin-top: 8px; }
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 20; }
+.settings { width: min(460px, 90vw); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px 12px; box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+.settings-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.field { display: grid; grid-template-columns: 9em 1fr; align-items: center; gap: 10px; margin: 8px 0; }
+.field select { font: inherit; padding: 4px 6px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; }
+.settings-error { color: var(--danger); }
+.settings-note { opacity: .6; font-size: 12px; margin: 12px 0 0; }

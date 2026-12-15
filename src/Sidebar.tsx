@@ -11,6 +11,7 @@ export interface SidebarProps {
   onRemove: (projectId: string) => void;
   onAddAgent: (projectId: string) => void;
   onRemoveEntry: (entryId: string) => void;
+  onSettings: () => void;
 }
 
 const DOT_TEXT: Record<EntryState, string> = { off: "Not running", idle: "Idle", running: "Running", waiting: "Waiting for you" };
@@ -19,7 +20,7 @@ function Dot({ state }: { state: EntryState }) {
   return <span className={`sdot ${state}`} title={DOT_TEXT[state]} role="img" aria-label={DOT_TEXT[state]} />;
 }
 
-export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove, onAddAgent, onRemoveEntry }: SidebarProps) {
+export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove, onAddAgent, onRemoveEntry, onSettings }: SidebarProps) {
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   return (
     <nav className="sidebar">
@@ -47,6 +48,8 @@ export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove,
           ))}
         </div>
       ))}
+      <div className="spacer" />
+      <button className="side-settings" onClick={onSettings} title="Settings (⌘,)">Settings</button>
     </nav>
   );
 }
