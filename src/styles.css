@@ -64,7 +64,7 @@ textarea { max-height: 14em; overflow-y: auto; }
 .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .remove { opacity: 0; font-size: 11px; padding: 1px 6px; }
 .project-row:hover .remove { opacity: 1; }
-.side-entry { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 6px 4px 20px; border-radius: 6px; cursor: pointer; opacity: .8; }
+.side-entry { width: 100%; text-align: left; border: 0; background: none; padding: 4px 6px 4px 20px; border-radius: 6px; cursor: pointer; opacity: .8; }
 .side-entry:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .side-entry.on { background: color-mix(in srgb, #2f81f7 28%, transparent); opacity: 1; }
 footer { position: relative; }
@@ -96,3 +96,6 @@ footer { position: relative; }
 .ring.warn .arc { stroke: #d29922; } .ring.critical .arc { stroke: #f85149; }
 .ended { display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
 .ended button.primary { background: #2f81f7; color: #fff; border: 0; }
+.row-actions { display: flex; gap: 2px; }
+.project-row:hover .remove, .side-entry:hover .remove { opacity: 1; }
+.side-entry { display: flex; justify-content: space-between; align-items: center; }

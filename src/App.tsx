@@ -126,6 +126,19 @@ export default function App() {
     }
   }
 
+  async function addAgent(projectId: string) {
+    const [list, id] = await invoke<[Project[], string | null]>("entry_add_agent", { projectId });
+    setProjects(list);
+    if (id) void select(id, list);
+  }
+
+  async function removeEntry(entryId: string) {
+    const list = await invoke<Project[]>("entry_remove", { entryId });
+    setProjects(list);
+    live.current.delete(entryId);
+    if (selected === entryId) setSelected(list.flatMap((p) => p.entries)[0]?.id ?? null);
+  }
+
   async function removeProject(id: string) {
     const gone = projects.find((p) => p.id === id)?.entries.map((e) => e.id) ?? [];
     const list = await invoke<Project[]>("project_remove", { id });
@@ -178,7 +191,7 @@ export default function App() {
 
   return (
     <main className="app">
-      <Sidebar projects={projects} selected={selected} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} />
+      <Sidebar projects={projects} selected={selected} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id) => void addAgent(id)} onRemoveEntry={(id) => void removeEntry(id)} />
       <div className="main">
         {current && current.entry.kind === "agent" ? (
           <>

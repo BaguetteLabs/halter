@@ -11,6 +11,8 @@ export function findEntry(projects: Project[], entryId: string | null): { projec
 }
 
 /** What the sidebar calls an entry. Terminal and Files come with epics 7 and 8. */
-export function entryLabel(e: EntryRec): string {
-  return e.kind === "agent" ? "Agent" : e.kind === "terminal" ? "Terminal" : "Files";
+export function entryLabel(e: EntryRec, project?: Project): string {
+  const base = e.kind === "agent" ? "Agent" : e.kind === "terminal" ? "Terminal" : "Files";
+  const same = project?.entries.filter((x) => x.kind === e.kind) ?? [];
+  return same.length > 1 ? `${base} ${same.findIndex((x) => x.id === e.id) + 1}` : base;
 }

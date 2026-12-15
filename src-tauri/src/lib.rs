@@ -84,6 +84,22 @@ fn entry_history(entry_id: String, cwd: String) -> Vec<agent::HistoryItem> {
     }
 }
 
+/// Adds an agent entry to a project and returns the list and the new entry id.
+#[tauri::command]
+fn entry_add_agent(project_id: String) -> Result<(Vec<projects::Project>, Option<String>), CommandError> {
+    projects::add_agent(&settings::root_dir(), &project_id).map_err(|e| CommandError { code: "storage", message: e.to_string() })
+}
+
+/// Removes one entry and stops its session.
+#[tauri::command]
+async fn entry_remove(entries: State<'_, Entries>, entry_id: String) -> Result<Vec<projects::Project>, CommandError> {
+    let list = projects::remove_entry(&settings::root_dir(), &entry_id).map_err(|e| CommandError { code: "storage", message: e.to_string() })?;
+    if !list.iter().flat_map(|p| &p.entries).any(|e| e.id == entry_id) {
+        entries.0.lock().await.remove(&entry_id);
+    }
+    Ok(list)
+}
+
 #[tauri::command]
 fn projects_get() -> Vec<projects::Project> { projects::load(&settings::root_dir()) }
 
@@ -160,7 +176,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, git_status, entry_history, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, git_status, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

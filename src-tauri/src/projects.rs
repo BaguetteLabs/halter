@@ -75,6 +75,29 @@ pub fn set_session(root: &Path, entry_id: &str, session_id: &str) -> std::io::Re
     save(root, &projects)
 }
 
+/// Adds an agent entry to a project. A project can hold several (FR-18), each with its own session.
+pub fn add_agent(root: &Path, project_id: &str) -> std::io::Result<(Vec<Project>, Option<String>)> {
+    let mut projects = load(root);
+    let mut new_id = None;
+    if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
+        let id = uuid::Uuid::new_v4().to_string();
+        p.entries.push(EntryRec { id: id.clone(), kind: "agent".into(), agent_kind: Some("claude".into()), session_id: None });
+        new_id = Some(id);
+        save(root, &projects)?;
+    }
+    Ok((projects, new_id))
+}
+
+/// Removes one entry. The last entry of a project stays, so a project is never left empty.
+pub fn remove_entry(root: &Path, entry_id: &str) -> std::io::Result<Vec<Project>> {
+    let mut projects = load(root);
+    for p in projects.iter_mut() {
+        if p.entries.len() > 1 { p.entries.retain(|e| e.id != entry_id); }
+    }
+    save(root, &projects)?;
+    Ok(projects)
+}
+
 /// Removes a project and returns the list plus the removed entry ids, so the core can stop them.
 pub fn remove(root: &Path, id: &str) -> std::io::Result<(Vec<Project>, Vec<String>)> {
     let mut projects = load(root);
@@ -115,6 +138,32 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         std::fs::write(t.path().join("projects.json"), r#"{"version":1,"projects":[{"id":"p","path":"/a","name":"a","entries":[{"id":"e","kind":"agent","agent_kind":"claude"}]}]}"#).unwrap();
         assert_eq!(load(t.path())[0].entries[0].session_id, None);
+    }
+
+    #[test]
+    fn a_project_holds_several_agents_with_separate_sessions() {
+        let t = tempfile::tempdir().unwrap();
+        let list = add(t.path(), "/a/one").unwrap();
+        let (list, new_id) = add_agent(t.path(), &list[0].id).unwrap();
+        let new_id = new_id.unwrap();
+        assert_eq!(list[0].entries.len(), 2);
+        set_session(t.path(), &list[0].entries[0].id, "s1").unwrap();
+        set_session(t.path(), &new_id, "s2").unwrap();
+        assert_eq!(session_of(t.path(), &list[0].entries[0].id), Some("s1".into()));
+        assert_eq!(session_of(t.path(), &new_id), Some("s2".into()));
+        assert_eq!(add_agent(t.path(), "unknown").unwrap().1, None);
+    }
+
+    #[test]
+    fn the_last_entry_of_a_project_cannot_be_removed() {
+        let t = tempfile::tempdir().unwrap();
+        let list = add(t.path(), "/a/one").unwrap();
+        let only = list[0].entries[0].id.clone();
+        assert_eq!(remove_entry(t.path(), &only).unwrap()[0].entries.len(), 1);
+        let (list, new_id) = add_agent(t.path(), &list[0].id).unwrap();
+        let after = remove_entry(t.path(), &new_id.unwrap()).unwrap();
+        assert_eq!(after[0].entries.len(), 1);
+        assert_eq!(list[0].entries.len(), 2);
     }
 
     #[test]
