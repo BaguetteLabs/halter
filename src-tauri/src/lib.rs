@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod git;
 pub mod projects;
 pub mod settings;
 mod state;
@@ -60,6 +61,12 @@ async fn agent_start(app: AppHandle, entries: State<'_, Entries>, store: State<'
         app.state::<Entries>().0.lock().await.remove(&id);
     });
     Ok(())
+}
+
+/// Branch and changed-file count for a project folder, or nothing when it is not a repo.
+#[tauri::command]
+async fn git_status(path: String) -> Option<git::GitStatus> {
+    tokio::task::spawn_blocking(move || git::status(std::path::Path::new(&path))).await.ok().flatten()
 }
 
 #[tauri::command]
@@ -138,7 +145,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, git_status, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

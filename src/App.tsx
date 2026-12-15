@@ -130,6 +130,19 @@ export default function App() {
     }
   }
 
+  // Git facts for the open project: refreshed on switch, after each turn and every few seconds.
+  const [git, setGit] = useState<{ branch: string; changed: number } | null>(null);
+  const turns = selected ? chats[selected]?.lines.length ?? 0 : 0;
+  const path = findEntry(projects, selected)?.project.path ?? null;
+  useEffect(() => {
+    if (!path) { setGit(null); return; }
+    let on = true;
+    const load = () => void invoke<{ branch: string; changed: number } | null>("git_status", { path }).then((g) => on && setGit(g));
+    load();
+    const t = setInterval(load, 5000);
+    return () => { on = false; clearInterval(t); };
+  }, [path, turns]);
+
   const current = findEntry(projects, selected);
   const chat = (selected && chats[selected]) || emptyChat();
   const isLive = !!selected && live.current.has(selected) && chat.running;
@@ -153,6 +166,7 @@ export default function App() {
               sendKey={sendKey}
               now={now}
             />
+            {git && <div className="status"><span title="Git branch">⎇ {git.branch}</span><span>{git.changed === 0 ? "clean" : `${git.changed} changed`}</span></div>}
           </>
         ) : (
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>
