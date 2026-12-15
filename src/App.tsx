@@ -11,7 +11,9 @@ import { selectionHtml, selectionText } from "./copy";
 import type { SendKey } from "./composer";
 import type { LimitWindow } from "./agent";
 import { StatusBar } from "./StatusBar";
+import { changedFiles } from "./changed";
 import { SubagentPane } from "./SubagentPane";
+import { paneAfterClick, paneAfterStart } from "./panes";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 
@@ -30,6 +32,7 @@ export default function App() {
   const [mode, setMode] = useState<ThinkingMode>("timer");
   const [sendKey, setSendKey] = useState<SendKey>("return");
   const [now, setNow] = useState(Date.now());
+  const [agents, setAgents] = useState<Record<string, string>>({});
   const [panes, setPanes] = useState<"hidden" | "click" | "auto">("click");
   const [pane, setPane] = useState<Record<string, string | null>>({});
   const [windows, setWindows] = useState<LimitWindow[]>([]);
@@ -67,8 +70,8 @@ export default function App() {
       update(payload.entry_id, (c) => applyEvent(c, payload.event));
       const ev = payload.event;
       // "auto": the pane opens by itself for the first subagent of an entry.
-      if (ev.kind === "subagent_started" && ev.tool_use_id && panesRef.current === "auto") {
-        setPane((p) => (p[payload.entry_id] ? p : { ...p, [payload.entry_id]: ev.tool_use_id }));
+      if (ev.kind === "subagent_started") {
+        setPane((p) => ({ ...p, [payload.entry_id]: paneAfterStart(panesRef.current, p[payload.entry_id] ?? null, ev.tool_use_id) }));
       }
       if (ev.kind === "usage_report" || ev.kind === "rate_limit") setWindows((w) => mergeWindows(w, ev.windows));
       // Ask for fresh numbers after each turn, so the meters match what /context and /usage would say.
@@ -85,6 +88,7 @@ export default function App() {
     void (async () => {
       const list = await invoke<Project[]>("projects_get");
       setProjects(list);
+      setAgents(Object.fromEntries((await invoke<{ kind: string; display_name: string }[]>("agent_kinds").catch(() => [])).map((k) => [k.kind, k.display_name])));
       setDrafts(await invoke<Record<string, string>>("drafts_get").catch(() => ({})));
       const last = await invoke<string | null>("last_entry_get");
       if (last && findEntry(list, last)) void select(last, list);
@@ -216,6 +220,7 @@ export default function App() {
   const states = Object.fromEntries(projects.flatMap((p) => p.entries).map((e) => [e.id, entryState(chats[e.id], live.current.has(e.id))]));
   panesRef.current = panes;
   const current = findEntry(projects, selected);
+  const agentName = agents[current?.entry.agent_kind ?? ""] ?? "The agent";
   const chat = (selected && chats[selected]) || emptyChat();
   const openId = selected ? pane[selected] ?? null : null;
   const openLine = openId ? (chat.lines.find((l) => l.role === "subagent" && l.toolUseId === openId) as SubagentLine | undefined) : undefined;
@@ -236,14 +241,14 @@ export default function App() {
               onDraft={(t) => setDraft(selected!, t)}
               onSend={() => void send()}
               onOption={(o) => void setOption(o)}
-              onOpenPane={panes === "hidden" ? undefined : (id) => selected && setPane((p) => ({ ...p, [selected]: p[selected] === id ? null : id }))}
+              onOpenPane={panes === "hidden" ? undefined : (id) => selected && setPane((p) => ({ ...p, [selected]: paneAfterClick(panes, p[selected] ?? null, id) }))}
               onResume={() => void startSession(selected!, current.project.path)}
               onAnswer={(l, d, ok) => void answer(l, d, ok)}
               mode={mode}
               sendKey={sendKey}
               now={now}
             />
-            <StatusBar git={git} context={chat.context} windows={windows} now={now} />
+            <StatusBar changed={changedFiles(current.project.entries.map((e) => chats[e.id]).filter((c): c is Chat => !!c), agentName)} git={git} context={chat.context} windows={windows} now={now} />
           </>
         ) : (
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>

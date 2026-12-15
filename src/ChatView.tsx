@@ -166,6 +166,14 @@ export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onRe
           <button className="primary" onClick={onResume}>Resume</button>
         </div>
       )}
+      {chat.todos && chat.todos.length > 0 && (
+        <details className="todos" open>
+          <summary>Agent's to-do list · {chat.todos.filter((t) => t.status === "completed").length}/{chat.todos.length} done</summary>
+          <ul>
+            {chat.todos.map((t, n) => <li key={n} className={t.status}>{t.status === "completed" ? "✓" : t.status === "in_progress" ? "▸" : "○"} {t.content}</li>)}
+          </ul>
+        </details>
+      )}
       {live && (chat.models.length > 0 || chat.modes.length > 0) && (
         <div className="switches">
           {chat.modes.length > 0 && (

@@ -1,4 +1,5 @@
 import type { LimitWindow } from "./agent";
+import type { ChangedFile } from "./changed";
 import { clampPercent, contextPercent, resetText, severity } from "./meters";
 
 function Ring({ percent, title }: { percent: number | null; title: string }) {
@@ -15,7 +16,8 @@ function Ring({ percent, title }: { percent: number | null; title: string }) {
   );
 }
 
-export function StatusBar({ git, context, windows, now }: {
+export function StatusBar({ git, changed, context, windows, now }: {
+  changed: ChangedFile[];
   git: { branch: string; changed: number } | null;
   context: { used: number; max: number } | null;
   windows: LimitWindow[];
@@ -25,6 +27,11 @@ export function StatusBar({ git, context, windows, now }: {
   return (
     <div className="status">
       {git && <><span title="Git branch">⎇ {git.branch}</span><span>{git.changed === 0 ? "clean" : `${git.changed} changed`}</span></>}
+      {changed.length > 0 && (
+        <span title={`${changed[0].agent} changed:\n${changed.slice(0, 20).map((f) => f.path).join("\n")}`}>
+          {changed[0].agent}: {changed.length} file{changed.length === 1 ? "" : "s"} changed
+        </span>
+      )}
       <span className="spacer" />
       <span className="meter">
         Context{" "}

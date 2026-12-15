@@ -414,3 +414,58 @@ describe("subagent threads and idle state (stories 6.3 and 6.5)", () => {
     expect(entryState(c, true)).toBe("idle");
   });
 });
+
+import { paneAfterClick, paneAfterStart } from "./panes";
+
+describe("pane setting (story 6.4)", () => {
+  it("hidden never opens a pane", () => {
+    expect([paneAfterClick("hidden", null, "a"), paneAfterStart("hidden", null, "a")]).toEqual([null, null]);
+  });
+
+  it("click opens on a click, switches rows, and closes on a second click; a start opens nothing", () => {
+    expect(paneAfterClick("click", null, "a")).toBe("a");
+    expect(paneAfterClick("click", "a", "b")).toBe("b");
+    expect(paneAfterClick("click", "a", "a")).toBeNull();
+    expect(paneAfterStart("click", null, "a")).toBeNull();
+  });
+
+  it("auto opens the first subagent by itself and leaves an open pane alone", () => {
+    expect(paneAfterStart("auto", null, "a")).toBe("a");
+    expect(paneAfterStart("auto", "a", "b")).toBe("a");
+  });
+});
+
+import { changedFiles } from "./changed";
+import { todosFrom } from "./todos";
+
+describe("changed files and todos (stories 7.4 and 20.4)", () => {
+  const call = (id: string, name: string, input: unknown): AgentEvent => ({ kind: "tool_call", tool_use_id: id, name, input, parent_tool_use_id: null });
+  const ok = (id: string): AgentEvent => ({ kind: "tool_result", tool_use_id: id, content: "ok", is_error: false, parent_tool_use_id: null });
+
+  it("lists the files the agent edited or wrote, with the agent's name, and skips reads and failures", () => {
+    let c = emptyChat();
+    for (const e of [call("1", "Edit", { file_path: "/p/a.ts" }), ok("1"), call("2", "Write", { file_path: "/p/b.ts" }), ok("2"), call("3", "Read", { file_path: "/p/c.ts" }), call("4", "Edit", { file_path: "/p/d.ts" }), { kind: "tool_result", tool_use_id: "4", content: "no", is_error: true, parent_tool_use_id: null } as AgentEvent]) c = applyEvent(c, e, 10);
+    const files = changedFiles([c], "Claude Code");
+    expect(files.map((f) => f.path).sort()).toEqual(["/p/a.ts", "/p/b.ts"]);
+    expect(files.every((f) => f.agent === "Claude Code")).toBe(true);
+  });
+
+  it("counts a file once and ignores a denied edit", () => {
+    let c = applyEvent(emptyChat(), call("1", "Edit", { file_path: "/p/a.ts" }), 1);
+    c = applyEvent(c, call("2", "Edit", { file_path: "/p/a.ts" }), 2);
+    c = applyEvent(c, { kind: "permission_request", request_id: "r", tool_name: "Edit", input: {}, description: null, suggestions: [], tool_use_id: "2" }, 3);
+    c = permissionAnswered(c, "r", false);
+    const f = changedFiles([c], "A");
+    expect(f).toHaveLength(1);
+    expect(f[0].at).toBe(1);
+  });
+
+  it("shows the latest to-do list and keeps it when other calls follow", () => {
+    let c = applyEvent(emptyChat(), call("1", "TodoWrite", { todos: [{ content: "one", status: "in_progress", activeForm: "Doing one" }, { content: "two", status: "pending" }] }));
+    expect(c.todos).toEqual([{ content: "one", status: "in_progress" }, { content: "two", status: "pending" }]);
+    c = applyEvent(c, call("2", "Read", {}));
+    c = applyEvent(c, call("3", "TodoWrite", { todos: [{ content: "one", status: "completed" }, { content: "two", status: "in_progress" }] }));
+    expect(c.todos?.map((t) => t.status)).toEqual(["completed", "in_progress"]);
+    expect(todosFrom({ nope: 1 })).toBeNull();
+  });
+});

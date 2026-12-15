@@ -1,5 +1,6 @@
 import type { AgentEvent, CommandInfo, ModeInfo, ModelInfo, PermissionSuggestion } from "./agent";
 import { resultText } from "./tools";
+import { todosFrom, type Todo } from "./todos";
 
 // What the chat shows: user lines, agent text, tool rows, thinking rows, dividers and notes.
 // Nothing here names an agent (RULE-12). `at` is when Halter received the event (ms).
@@ -17,9 +18,9 @@ export type SubagentLine = Base & {
 export type Line = TextLine | ToolLine | ThinkingLine | DividerLine | SubagentLine;
 type NewLine<T = Line> = T extends Line ? Omit<T, "id" | "at"> : never;
 export type ThinkingMode = "hidden" | "timer" | "expanded";
-export interface Chat { lines: Line[]; busy: boolean; running: boolean; exited: boolean; nextId: number; commands: CommandInfo[]; context: { used: number; max: number } | null; models: ModelInfo[]; modes: ModeInfo[]; mode: string | null; model: string | null; subs: Record<string, Chat> }
+export interface Chat { lines: Line[]; busy: boolean; running: boolean; exited: boolean; nextId: number; commands: CommandInfo[]; context: { used: number; max: number } | null; models: ModelInfo[]; modes: ModeInfo[]; mode: string | null; model: string | null; subs: Record<string, Chat>; todos: Todo[] | null }
 
-export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, exited: false, nextId: 1, commands: [], context: null, models: [], modes: [], mode: null, model: null, subs: {} });
+export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, exited: false, nextId: 1, commands: [], context: null, models: [], modes: [], mode: null, model: null, subs: {}, todos: null });
 
 function add(chat: Chat, line: NewLine, at: number): Chat {
   return { ...chat, lines: [...chat.lines, { ...line, id: chat.nextId, at } as Line], nextId: chat.nextId + 1 };
@@ -107,9 +108,12 @@ export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
       const { chat: c, last } = openThinking(chat, now);
       return updateLast(c, { ...last, text: e.text || last.text });
     }
-    case "tool_call":
+    case "tool_call": {
+      const todos = e.name === "TodoWrite" ? todosFrom(e.input) : null;
+      if (todos) chat = { ...chat, todos };
       if (chat.lines.some((l) => l.role === "tool" && l.toolUseId === e.tool_use_id)) return chat;
       return add(closeThinking(chat, now), { role: "tool", toolUseId: e.tool_use_id, name: e.name, input: e.input, result: null, permission: null }, now);
+    }
     case "tool_result":
       return {
         ...chat,
