@@ -66,3 +66,8 @@ textarea { max-height: 14em; overflow-y: auto; }
 .side-entry { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 6px 4px 20px; border-radius: 6px; cursor: pointer; opacity: .8; }
 .side-entry:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .side-entry.on { background: color-mix(in srgb, #2f81f7 28%, transparent); opacity: 1; }
+footer { position: relative; }
+.slash { position: absolute; bottom: calc(100% - 4px); left: 14px; right: 14px; margin: 0; padding: 4px; list-style: none; max-height: 14em; overflow: auto; border-radius: 10px; background: Canvas; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); box-shadow: 0 6px 24px rgba(0,0,0,.35); z-index: 5; }
+.slash li { padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slash li.on { background: color-mix(in srgb, #2f81f7 28%, transparent); }
+.slash li span { opacity: .6; margin-left: 6px; }

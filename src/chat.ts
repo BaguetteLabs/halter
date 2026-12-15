@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionSuggestion } from "./agent";
+import type { AgentEvent, CommandInfo, PermissionSuggestion } from "./agent";
 import { resultText } from "./tools";
 
 // What the chat shows: user lines, agent text, tool rows, thinking rows, dividers and notes.
@@ -12,9 +12,9 @@ export type DividerLine = Base & { role: "divider"; label: string };
 export type Line = TextLine | ToolLine | ThinkingLine | DividerLine;
 type NewLine<T = Line> = T extends Line ? Omit<T, "id" | "at"> : never;
 export type ThinkingMode = "hidden" | "timer" | "expanded";
-export interface Chat { lines: Line[]; busy: boolean; running: boolean; nextId: number }
+export interface Chat { lines: Line[]; busy: boolean; running: boolean; nextId: number; commands: CommandInfo[] }
 
-export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, nextId: 1 });
+export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, nextId: 1, commands: [] });
 
 function add(chat: Chat, line: NewLine, at: number): Chat {
   return { ...chat, lines: [...chat.lines, { ...line, id: chat.nextId, at } as Line], nextId: chat.nextId + 1 };
@@ -57,6 +57,9 @@ export function userSent(chat: Chat, text: string, now = Date.now()): Chat {
 
 export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
   switch (e.kind) {
+    case "session_started":
+    case "commands_changed":
+      return { ...chat, commands: e.commands };
     case "text_delta":
       return setAgentText(chat, e.text, true, now);
     case "assistant_text":

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PermissionDecision } from "./agent";
 import { clock, elapsed, type Chat, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
 import { tail, toolView } from "./tools";
@@ -6,6 +6,7 @@ import { Markdown } from "./markdown";
 import { CopyButton } from "./CopyButton";
 import { renderedText } from "./copy";
 import { keyAction, rowsFor, type SendKey } from "./composer";
+import { insertCommand, matches, slashQuery } from "./slash";
 
 // Copies the message as shown: agent text from the rendered block, user text as typed.
 function CopyMessage({ line }: { line: { id: number; role: string; text?: string } }) {
@@ -96,6 +97,21 @@ export interface ChatViewProps {
 }
 
 export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onAnswer, mode, sendKey, now }: ChatViewProps) {
+  const [cursor, setCursor] = useState(0);
+  const [pick, setPick] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const q = slashQuery(draft, cursor);
+  const options = q && !dismissed ? matches(chat.commands, q.query) : [];
+  useEffect(() => { setPick(0); setDismissed(false); }, [q?.query]);
+
+  function choose(name: string) {
+    if (!q) return;
+    const r = insertCommand(draft, cursor, q.start, name);
+    onDraft(r.text);
+    requestAnimationFrame(() => { area.current?.setSelectionRange(r.cursor, r.cursor); setCursor(r.cursor); area.current?.focus(); });
+  }
+
   return (
     <>
       <section className="chat">
@@ -108,18 +124,37 @@ export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onAn
         })}
       </section>
       <footer>
+        {options.length > 0 && (
+          <ul className="slash" role="listbox">
+            {options.map((c, n) => (
+              <li key={c.name} role="option" aria-selected={n === pick} className={n === pick ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); choose(c.name); }}>
+                <b>/{c.name}</b> {c.description && <span>{c.description}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
         <textarea
+          ref={area}
           key={projectName}
           value={draft}
           placeholder={live ? `Message ${projectName}…` : "The agent is not running"}
           disabled={!live}
-          onChange={(e) => onDraft(e.target.value)}
+          onChange={(e) => { onDraft(e.target.value); setCursor(e.target.selectionStart); }}
+          onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
           rows={rowsFor(draft)}
           spellCheck
           autoCorrect="on"
           autoCapitalize="sentences"
           autoFocus
           onKeyDown={(e) => {
+            if (options.length > 0) {
+              if (e.key === "ArrowDown") { e.preventDefault(); setPick((pick + 1) % options.length); return; }
+              if (e.key === "ArrowUp") { e.preventDefault(); setPick((pick + options.length - 1) % options.length); return; }
+              // Return completes a partial name, but a full name falls through and sends.
+              const exact = options[pick].name === q?.query;
+              if (e.key === "Tab" || (e.key === "Enter" && !e.nativeEvent.isComposing && !exact)) { e.preventDefault(); choose(options[pick].name); return; }
+              if (e.key === "Escape") { e.preventDefault(); setDismissed(true); return; }
+            }
             const act = keyAction({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, metaKey: e.metaKey }, sendKey);
             if (act === "send") { e.preventDefault(); onSend(); }
             // "newline" is the browser's own behavior, so the cursor and undo stay native.

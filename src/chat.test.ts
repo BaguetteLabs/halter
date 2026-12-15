@@ -204,3 +204,36 @@ describe("composer keys (story 2.1)", () => {
     expect([rowsFor(""), rowsFor("a\nb\nc\nd"), rowsFor("x\n".repeat(30))]).toEqual([2, 4, 10]);
   });
 });
+
+import { insertCommand, matches, slashQuery } from "./slash";
+
+describe("slash autocomplete (story 2.4)", () => {
+  const commands = [
+    { name: "context", description: "Show context", terminal_only: false },
+    { name: "compact", description: null, terminal_only: false },
+    { name: "doctor", description: null, terminal_only: true },
+    { name: "ad-context", description: null, terminal_only: false },
+  ];
+
+  it("opens on / at the start of a line and not mid-sentence", () => {
+    expect(slashQuery("/con", 4)).toEqual({ query: "con", start: 0 });
+    expect(slashQuery("hello\n/co", 9)).toEqual({ query: "co", start: 6 });
+    expect(slashQuery("read a/b", 8)).toBeNull();
+    expect(slashQuery("/context now", 12)).toBeNull();
+  });
+
+  it("lists commands that start with the query first, and leaves out terminal-only ones", () => {
+    expect(matches(commands, "").map((c) => c.name)).not.toContain("doctor");
+    expect(matches(commands, "con").map((c) => c.name)).toEqual(["context", "ad-context"]);
+    expect(matches(commands, "doc")).toEqual([]);
+  });
+
+  it("inserts the chosen command", () => {
+    expect(insertCommand("/con", 4, 0, "context")).toEqual({ text: "/context ", cursor: 9 });
+  });
+
+  it("keeps the command list from the session start event", () => {
+    const c = applyEvent(emptyChat(), { kind: "session_started", session_id: "s", model: null, permission_mode: null, cwd: null, version: null, commands });
+    expect(c.commands).toHaveLength(4);
+  });
+});
