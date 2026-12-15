@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod projects;
 pub mod settings;
 mod state;
 
@@ -37,14 +38,13 @@ impl From<AgentError> for CommandError {
     }
 }
 
-/// Starts an agent entry in a folder and returns the entry id.
+/// Starts the agent session of an entry, in the project folder. Events come back tagged with `entry_id`.
 #[tauri::command]
-async fn agent_start(app: AppHandle, entries: State<'_, Entries>, store: State<'_, Arc<settings::Store>>, cwd: String) -> Result<String, CommandError> {
+async fn agent_start(app: AppHandle, entries: State<'_, Entries>, store: State<'_, Arc<settings::Store>>, entry_id: String, cwd: String) -> Result<(), CommandError> {
     let path = PathBuf::from(&cwd);
     if !path.is_dir() {
         return Err(CommandError { code: "invalid_path", message: format!("{cwd} is not a folder") });
     }
-    let entry_id = uuid::Uuid::new_v4().to_string();
     let (tx, mut rx) = mpsc::unbounded_channel::<AgentEvent>();
     let mode = store.get().0.agents.get("claude").and_then(|a| a.permission_mode.clone());
     let session = ClaudeAdapter.start(StartOptions { cwd: path, binary: None, mode }, tx).await?;
@@ -56,8 +56,27 @@ async fn agent_start(app: AppHandle, entries: State<'_, Entries>, store: State<'
             seq += 1;
             let _ = app.emit("entry_event", EntryEvent { entry_id: id.clone(), seq, event });
         }
+        // The agent ended: forget the session so its process handle is released.
+        app.state::<Entries>().0.lock().await.remove(&id);
     });
-    Ok(entry_id)
+    Ok(())
+}
+
+#[tauri::command]
+fn projects_get() -> Vec<projects::Project> { projects::load(&settings::root_dir()) }
+
+#[tauri::command]
+fn project_add(path: String) -> Result<Vec<projects::Project>, CommandError> {
+    projects::add(&settings::root_dir(), &path).map_err(|e| CommandError { code: "storage", message: e.to_string() })
+}
+
+/// Removes a project and stops its sessions (RULE-2: the core owns the processes).
+#[tauri::command]
+async fn project_remove(entries: State<'_, Entries>, id: String) -> Result<Vec<projects::Project>, CommandError> {
+    let (list, gone) = projects::remove(&settings::root_dir(), &id).map_err(|e| CommandError { code: "storage", message: e.to_string() })?;
+    let mut live = entries.0.lock().await;
+    for g in gone { live.remove(&g); }
+    Ok(list)
 }
 
 #[tauri::command]
@@ -98,10 +117,10 @@ fn settings_get(store: State<'_, Arc<settings::Store>>) -> SettingsView {
 }
 
 #[tauri::command]
-fn last_folder_get() -> Option<String> { state::last_folder(&settings::root_dir()) }
+fn last_entry_get() -> Option<String> { state::last_entry(&settings::root_dir()) }
 
 #[tauri::command]
-fn last_folder_set(dir: String) { let _ = state::set_last_folder(&settings::root_dir(), &dir); }
+fn last_entry_set(id: String) { let _ = state::set_last_entry(&settings::root_dir(), &id); }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -119,7 +138,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, last_folder_get, last_folder_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }
