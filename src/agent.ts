@@ -2,6 +2,10 @@
 export interface CommandInfo { name: string; description: string | null; terminal_only: boolean }
 export interface LimitWindow { name: string; utilization: number; resets_at: string | null }
 
+export interface ModelInfo { value: string; display_name: string; description: string | null; supports_auto: boolean; resolved: string | null }
+export interface ModeInfo { value: string; label: string; is_auto: boolean }
+export type SessionOption = { option: "permission_mode"; value: string } | { option: "model"; value: string };
+
 export interface PermissionSuggestion { label: string; raw: unknown }
 export type PermissionDecision =
   | { decision: "allow"; input: unknown; apply?: unknown }
@@ -27,6 +31,10 @@ export type AgentEvent =
   | { kind: "usage_report"; windows: LimitWindow[] }
   | { kind: "context_report"; used_tokens: number; max_tokens: number }
   | { kind: "permission_request"; request_id: string; tool_name: string; input: unknown; description: string | null; suggestions: PermissionSuggestion[]; tool_use_id: string | null }
+  | { kind: "session_options"; models: ModelInfo[]; modes: ModeInfo[]; current_mode: string | null }
+  | { kind: "mode_changed"; mode: string }
+  | { kind: "model_changed"; model: string }
+  | { kind: "option_rejected"; message: string }
   | { kind: "signed_out"; message: string }
   | { kind: "agent_exited"; code: number | null }
   | { kind: "unknown"; type: string; subtype: string | null };

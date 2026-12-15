@@ -351,3 +351,35 @@ describe("status dots (story 3.3)", () => {
     expect(strongest([])).toBe("off");
   });
 });
+
+import { currentModel, offeredModes } from "./chat";
+
+describe("mode and model switches (story 2.6)", () => {
+  const models = [
+    { value: "default", display_name: "Default", description: null, supports_auto: true, resolved: "claude-opus-5-5" },
+    { value: "haiku", display_name: "Haiku", description: null, supports_auto: false, resolved: "claude-haiku-5-5" },
+  ];
+  const modes = [{ value: "default", label: "Ask", is_auto: false }, { value: "auto", label: "Auto", is_auto: true }];
+  const base = () => applyEvent(emptyChat(), { kind: "session_options", models, modes, current_mode: "auto" });
+
+  it("starts from the agent's own mode and model", () => {
+    let c = base();
+    c = applyEvent(c, { kind: "session_started", session_id: "s", model: "claude-opus-5-5", permission_mode: "auto", cwd: null, version: null, commands: [] });
+    expect([c.mode, currentModel(c)?.value]).toEqual(["auto", "default"]);
+  });
+
+  it("follows what the agent answered, and shows a refusal as a note", () => {
+    let c = applyEvent(base(), { kind: "mode_changed", mode: "default" });
+    c = applyEvent(c, { kind: "model_changed", model: "claude-haiku-5-5" });
+    expect([c.mode, currentModel(c)?.value]).toEqual(["default", "haiku"]);
+    c = applyEvent(c, { kind: "option_rejected", message: "Model 'x' not found" });
+    expect(texts(c)).toEqual(["Model 'x' not found"]);
+  });
+
+  it("hides the automatic mode when the model cannot run in it", () => {
+    let c = applyEvent(base(), { kind: "model_changed", model: "claude-haiku-5-5" });
+    c = applyEvent(c, { kind: "mode_changed", mode: "default" });
+    expect(offeredModes(c).map((m) => m.value)).toEqual(["default"]);
+    expect(offeredModes(base()).map((m) => m.value)).toEqual(["default", "auto"]);
+  });
+});

@@ -1,4 +1,4 @@
-import type { AgentEvent, CommandInfo, PermissionSuggestion } from "./agent";
+import type { AgentEvent, CommandInfo, ModeInfo, ModelInfo, PermissionSuggestion } from "./agent";
 import { resultText } from "./tools";
 
 // What the chat shows: user lines, agent text, tool rows, thinking rows, dividers and notes.
@@ -17,9 +17,9 @@ export type SubagentLine = Base & {
 export type Line = TextLine | ToolLine | ThinkingLine | DividerLine | SubagentLine;
 type NewLine<T = Line> = T extends Line ? Omit<T, "id" | "at"> : never;
 export type ThinkingMode = "hidden" | "timer" | "expanded";
-export interface Chat { lines: Line[]; busy: boolean; running: boolean; exited: boolean; nextId: number; commands: CommandInfo[]; context: { used: number; max: number } | null }
+export interface Chat { lines: Line[]; busy: boolean; running: boolean; exited: boolean; nextId: number; commands: CommandInfo[]; context: { used: number; max: number } | null; models: ModelInfo[]; modes: ModeInfo[]; mode: string | null; model: string | null }
 
-export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, exited: false, nextId: 1, commands: [], context: null });
+export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, exited: false, nextId: 1, commands: [], context: null, models: [], modes: [], mode: null, model: null });
 
 function add(chat: Chat, line: NewLine, at: number): Chat {
   return { ...chat, lines: [...chat.lines, { ...line, id: chat.nextId, at } as Line], nextId: chat.nextId + 1 };
@@ -71,7 +71,15 @@ export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
   switch (e.kind) {
     case "session_started":
       // The start event may carry no list; keep the one asked for before the first message.
-      return e.commands.length > 0 ? { ...chat, commands: e.commands } : chat;
+      return { ...chat, mode: e.permission_mode ?? chat.mode, model: e.model ?? chat.model, commands: e.commands.length > 0 ? e.commands : chat.commands };
+    case "session_options":
+      return { ...chat, models: e.models, modes: e.modes, mode: chat.mode ?? e.current_mode };
+    case "mode_changed":
+      return { ...chat, mode: e.mode };
+    case "model_changed":
+      return { ...chat, model: e.model };
+    case "option_rejected":
+      return push(chat, "note", e.message, now);
     case "context_report":
       return { ...chat, context: { used: e.used_tokens, max: e.max_tokens } };
     case "commands_changed":
@@ -189,3 +197,13 @@ export function entryState(chat: Chat | undefined, live: boolean): EntryState {
 
 export const strongest = (states: EntryState[]): EntryState =>
   (["waiting", "running", "idle", "off"] as EntryState[]).find((s) => states.includes(s)) ?? "off";
+
+/** The model entry in use: matched by its value or by the full name the agent reports. */
+export const currentModel = (chat: Chat): ModelInfo | undefined =>
+  chat.models.find((m) => m.value === chat.model || m.resolved === chat.model);
+
+/** Modes to offer: an automatic mode is hidden when the current model cannot run in it. */
+export const offeredModes = (chat: Chat): ModeInfo[] => {
+  const m = currentModel(chat);
+  return chat.modes.filter((x) => !x.is_auto || m?.supports_auto !== false || chat.mode === x.value);
+};

@@ -101,6 +101,14 @@ async fn entry_remove(entries: State<'_, Entries>, entry_id: String) -> Result<V
     Ok(list)
 }
 
+/// Changes the permission mode or model of a live session.
+#[tauri::command]
+async fn agent_set_option(entries: State<'_, Entries>, entry_id: String, option: agent::SessionOption) -> Result<(), CommandError> {
+    let session = entries.0.lock().await.get(&entry_id).cloned()
+        .ok_or(CommandError { code: "not_found", message: "no such entry".into() })?;
+    session.set_option(option).await.map_err(Into::into)
+}
+
 #[tauri::command]
 fn drafts_get() -> std::collections::BTreeMap<String, String> { drafts::load(&settings::root_dir()) }
 
@@ -183,7 +191,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, git_status, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

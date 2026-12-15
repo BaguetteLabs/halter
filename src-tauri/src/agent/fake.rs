@@ -27,6 +27,7 @@ impl AgentSession for FakeSession {
         Ok(())
     }
     async fn request(&self, _kind: ReportKind) -> Result<(), AgentError> { Err(AgentError::Unsupported) }
+    async fn set_option(&self, _o: super::SessionOption) -> Result<(), AgentError> { Err(AgentError::Unsupported) }
     async fn respond_permission(&self, _id: &str, _d: super::PermissionDecision) -> Result<(), AgentError> { Err(AgentError::Unsupported) }
 }
 

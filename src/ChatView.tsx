@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { PermissionDecision } from "./agent";
-import { clock, elapsed, subagentElapsed, type Chat, type SubagentLine, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
+import type { PermissionDecision, SessionOption } from "./agent";
+import { clock, currentModel, elapsed, offeredModes, subagentElapsed, type Chat, type SubagentLine, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
 import { tail, toolView } from "./tools";
 import { Markdown } from "./markdown";
 import { CopyButton } from "./CopyButton";
@@ -112,13 +112,14 @@ export interface ChatViewProps {
   onDraft: (text: string) => void;
   onSend: () => void;
   onResume: () => void;
+  onOption: (o: SessionOption) => void;
   onAnswer: (line: ToolLine, d: PermissionDecision, allowed: boolean) => void;
   mode: ThinkingMode;
   sendKey: SendKey;
   now: number;
 }
 
-export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onResume, onAnswer, mode, sendKey, now }: ChatViewProps) {
+export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onResume, onOption, onAnswer, mode, sendKey, now }: ChatViewProps) {
   const [cursor, setCursor] = useState(0);
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -150,6 +151,26 @@ export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onRe
         <div className="ended">
           <span>Session ended.</span>
           <button className="primary" onClick={onResume}>Resume</button>
+        </div>
+      )}
+      {live && (chat.models.length > 0 || chat.modes.length > 0) && (
+        <div className="switches">
+          {chat.modes.length > 0 && (
+            <label>Mode{" "}
+              <select value={chat.mode ?? ""} onChange={(e) => onOption({ option: "permission_mode", value: e.target.value })}>
+                {chat.mode === null && <option value="">–</option>}
+                {offeredModes(chat).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+            </label>
+          )}
+          {chat.models.length > 0 && (
+            <label>Model{" "}
+              <select value={currentModel(chat)?.value ?? ""} onChange={(e) => onOption({ option: "model", value: e.target.value })}>
+                {!currentModel(chat) && <option value="">–</option>}
+                {chat.models.map((m) => <option key={m.value} value={m.value} title={m.description ?? ""}>{m.display_name}</option>)}
+              </select>
+            </label>
+          )}
         </div>
       )}
       <footer>

@@ -130,7 +130,7 @@ pub fn find_binary(explicit: Option<&Path>) -> Option<std::path::PathBuf> {
 pub struct Parsed {
     pub events: Vec<AgentEvent>,
     pub reply: Option<Value>,
-    pub control_response: Option<(String, Value)>,
+    pub control_response: Option<(String, Result<Value, String>)>,
 }
 
 fn s(v: &Value, k: &str) -> Option<String> {
@@ -348,7 +348,12 @@ pub fn parse_line(line: &str) -> Parsed {
         ("control_response", _) => {
             let r = v.get("response").cloned().unwrap_or(Value::Null);
             if let Some(id) = s(&r, "request_id") {
-                out.control_response = Some((id, r.get("response").cloned().unwrap_or(Value::Null)));
+                let outcome = if s(&r, "subtype").as_deref() == Some("error") {
+                    Err(s(&r, "error").unwrap_or_else(|| "The agent refused the change.".into()))
+                } else {
+                    Ok(r.get("response").cloned().unwrap_or(Value::Null))
+                };
+                out.control_response = Some((id, outcome));
             }
         }
         // Hooks, status and other system lines stay out of the chat in v0.
@@ -359,20 +364,59 @@ pub fn parse_line(line: &str) -> Parsed {
 }
 
 /// Turns the answer to a report request into a typed event.
-pub fn report_event(kind: ReportKind, body: &Value) -> AgentEvent {
+pub fn report_event(kind: ReportKind, body: &Value) -> Vec<AgentEvent> {
     match kind {
-        ReportKind::Usage => AgentEvent::UsageReport {
+        ReportKind::Usage => vec![AgentEvent::UsageReport {
             windows: body.get("rate_limits").map(windows_from_rate_limits).unwrap_or_default(),
-        },
+        }],
         // The CLI lists commands before any message, but does not say which are terminal-only (that
         // comes with the init event after the first message), so the known ones are marked here.
-        ReportKind::Commands => AgentEvent::CommandsChanged {
-            commands: commands_from(body.get("commands").unwrap_or(&Value::Null), &KNOWN_TERMINAL_ONLY.map(String::from)),
-        },
-        ReportKind::Context => AgentEvent::ContextReport {
+        // The same answer lists the models and the mode in force (spike 2.5).
+        ReportKind::Commands => vec![
+            AgentEvent::CommandsChanged {
+                commands: commands_from(body.get("commands").unwrap_or(&Value::Null), &KNOWN_TERMINAL_ONLY.map(String::from)),
+            },
+            AgentEvent::SessionOptions {
+                models: body.get("models").and_then(Value::as_array).map(|a| a.iter().filter_map(model_from).collect()).unwrap_or_default(),
+                // `bypassPermissions` exists in the CLI but is never offered by Halter.
+                modes: [("default", "Ask before edits"), ("acceptEdits", "Accept edits"), ("plan", "Plan"), ("auto", "Auto")]
+                    .map(|(v, l)| ModeInfo { value: v.into(), label: l.into(), is_auto: v == "auto" })
+                    .to_vec(),
+                current_mode: s(body, "current_permission_mode"),
+            },
+        ],
+        ReportKind::Context => vec![AgentEvent::ContextReport {
             used_tokens: u(body, "totalTokens").unwrap_or(0),
             max_tokens: u(body, "maxTokens").unwrap_or(0),
-        },
+        }],
+    }
+}
+
+fn model_from(m: &Value) -> Option<ModelInfo> {
+    Some(ModelInfo {
+        value: s(m, "value")?,
+        display_name: s(m, "displayName").unwrap_or_else(|| s(m, "value").unwrap_or_default()),
+        description: s(m, "description"),
+        supports_auto: m.get("supportsAutoMode").and_then(Value::as_bool).unwrap_or(true),
+        resolved: s(m, "resolvedModel"),
+    })
+}
+
+/// The control request line for a mode or model change (shapes from spike 2.5).
+pub fn option_request_line(id: &str, option: &SessionOption) -> String {
+    let request = match option {
+        SessionOption::PermissionMode(m) => json!({ "subtype": "set_permission_mode", "mode": m }),
+        SessionOption::Model(m) => json!({ "subtype": "set_model", "model": m }),
+    };
+    json!({ "type": "control_request", "request_id": id, "request": request }).to_string()
+}
+
+/// What a successful change tells the UI. The value comes from the answer, not from the request.
+fn option_event(option: &SessionOption, outcome: Result<Value, String>) -> AgentEvent {
+    match (option, outcome) {
+        (_, Err(message)) => AgentEvent::OptionRejected { message },
+        (SessionOption::PermissionMode(asked), Ok(b)) => AgentEvent::ModeChanged { mode: s(&b, "mode").unwrap_or_else(|| asked.clone()) },
+        (SessionOption::Model(asked), Ok(b)) => AgentEvent::ModelChanged { model: s(&b, "model").unwrap_or_else(|| asked.clone()) },
     }
 }
 
@@ -432,7 +476,8 @@ pub fn permission_response_line(request_id: &str, decision: &PermissionDecision)
     json!({ "type": "control_response", "response": { "subtype": "success", "request_id": request_id, "response": body } }).to_string()
 }
 
-type Pending = Arc<Mutex<HashMap<String, ReportKind>>>;
+enum Waiting { Report(ReportKind), Option(SessionOption) }
+type Pending = Arc<Mutex<HashMap<String, Waiting>>>;
 
 struct ClaudeSession {
     stdin: Arc<Mutex<ChildStdin>>,
@@ -461,8 +506,15 @@ impl AgentSession for ClaudeSession {
 
     async fn request(&self, kind: ReportKind) -> Result<(), AgentError> {
         let id = uuid::Uuid::new_v4().to_string();
-        self.pending.lock().await.insert(id.clone(), kind);
+        self.pending.lock().await.insert(id.clone(), Waiting::Report(kind));
         self.write_line(report_request_line(&id, kind)).await
+    }
+
+    async fn set_option(&self, option: SessionOption) -> Result<(), AgentError> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let line = option_request_line(&id, &option);
+        self.pending.lock().await.insert(id, Waiting::Option(option));
+        self.write_line(line).await
     }
 }
 
@@ -519,10 +571,14 @@ impl AgentAdapter for ClaudeAdapter {
                     let _ = w.write_all(format!("{reply}\n").as_bytes()).await;
                     let _ = w.flush().await;
                 }
-                if let Some((id, body)) = parsed.control_response {
-                    if let Some(kind) = pending_r.lock().await.remove(&id) {
-                        if events.send(report_event(kind, &body)).is_err() { return; }
-                    }
+                if let Some((id, outcome)) = parsed.control_response {
+                    let waiting = pending_r.lock().await.remove(&id);
+                    let out: Vec<AgentEvent> = match (waiting, outcome) {
+                        (Some(Waiting::Report(kind)), Ok(body)) => report_event(kind, &body),
+                        (Some(Waiting::Option(o)), outcome) => vec![option_event(&o, outcome)],
+                        _ => Vec::new(),
+                    };
+                    for ev in out { if events.send(ev).is_err() { return; } }
                 }
                 for ev in parsed.events {
                     if events.send(ev).is_err() { return; }
@@ -620,6 +676,33 @@ mod tests {
             // `claude` was found in one of the fixed install places: nothing to assert on this machine.
             Ok(_) => {}
         }
+    }
+
+    #[test]
+    fn the_start_answer_lists_models_and_the_current_mode() {
+        let body = json!({"commands":[],"current_permission_mode":"auto","models":[
+            {"value":"default","displayName":"Default (recommended)","description":"Opus","supportsAutoMode":true},
+            {"value":"haiku","displayName":"Haiku","supportsAutoMode":false}]});
+        let evs = report_event(ReportKind::Commands, &body);
+        let AgentEvent::SessionOptions { models, modes, current_mode } = &evs[1] else { panic!() };
+        assert_eq!(models.len(), 2);
+        assert!(models[0].supports_auto && !models[1].supports_auto);
+        assert_eq!(current_mode.as_deref(), Some("auto"));
+        assert!(modes.iter().all(|m| m.value != "bypassPermissions"), "never offered");
+        assert_eq!(modes.iter().find(|m| m.value == "auto").map(|m| m.is_auto), Some(true));
+    }
+
+    #[test]
+    fn option_changes_use_the_spike_shapes_and_report_what_the_agent_answered() {
+        let l: Value = serde_json::from_str(&option_request_line("x", &SessionOption::PermissionMode("plan".into()))).unwrap();
+        assert_eq!((l["request"]["subtype"].as_str(), l["request"]["mode"].as_str()), (Some("set_permission_mode"), Some("plan")));
+        let l: Value = serde_json::from_str(&option_request_line("y", &SessionOption::Model("haiku".into()))).unwrap();
+        assert_eq!((l["request"]["subtype"].as_str(), l["request"]["model"].as_str()), (Some("set_model"), Some("haiku")));
+        assert_eq!(option_event(&SessionOption::Model("haiku".into()), Ok(json!({"model":"claude-haiku-5-5"}))), AgentEvent::ModelChanged { model: "claude-haiku-5-5".into() });
+        assert!(matches!(option_event(&SessionOption::PermissionMode("bogus".into()), Err("invalid".into())), AgentEvent::OptionRejected { .. }));
+        // The error shape of the capture is read as an error.
+        let p = parse_line(r#"{"type":"control_response","response":{"subtype":"error","request_id":"d","error":"Cannot set permission mode","error_code":"invalid_mode"}}"#);
+        assert_eq!(p.control_response, Some(("d".to_string(), Err("Cannot set permission mode".to_string()))));
     }
 
     #[test]
@@ -736,18 +819,18 @@ mod tests {
     #[test]
     fn reports_become_typed_events() {
         let usage = json!({"rate_limits":{"five_hour":{"utilization":8,"resets_at":"x"},"seven_day":{"utilization":6},"model_scoped":[{"display_name":"Fable","utilization":2}]}});
-        let AgentEvent::UsageReport { windows } = report_event(ReportKind::Usage, &usage) else { panic!() };
+        let AgentEvent::UsageReport { windows } = report_event(ReportKind::Usage, &usage).remove(0) else { panic!() };
         assert_eq!(windows.len(), 3);
         assert!(windows.iter().any(|w| w.name == "Fable" && w.utilization == 2.0));
         assert!(windows.iter().any(|w| w.name == "5h" && w.utilization == 8.0) && windows.iter().any(|w| w.name == "Week"));
         let ctx = json!({"totalTokens":17608,"maxTokens":1000000});
-        assert_eq!(report_event(ReportKind::Context, &ctx), AgentEvent::ContextReport { used_tokens: 17608, max_tokens: 1000000 });
+        assert_eq!(report_event(ReportKind::Context, &ctx), vec![AgentEvent::ContextReport { used_tokens: 17608, max_tokens: 1000000 }]);
         let line: Value = serde_json::from_str(&report_request_line("a", ReportKind::Usage)).unwrap();
         assert_eq!(line["request"]["subtype"], "get_usage");
         let line: Value = serde_json::from_str(&report_request_line("b", ReportKind::Commands)).unwrap();
         assert_eq!(line["request"]["subtype"], "initialize");
         let body = json!({"commands":[{"name":"context"},{"name":"doctor"}]});
-        let AgentEvent::CommandsChanged { commands } = report_event(ReportKind::Commands, &body) else { panic!() };
+        let AgentEvent::CommandsChanged { commands } = report_event(ReportKind::Commands, &body).remove(0) else { panic!() };
         assert_eq!(commands.iter().map(|c| (c.name.as_str(), c.terminal_only)).collect::<Vec<_>>(), [("context", false), ("doctor", true)]);
     }
 }

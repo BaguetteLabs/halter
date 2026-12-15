@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { AgentEvent, CommandError, EntryEvent, PermissionDecision } from "./agent";
+import type { AgentEvent, CommandError, EntryEvent, PermissionDecision, SessionOption } from "./agent";
 import { applyEvent, applyHistory, emptyChat, entryState, permissionAnswered, userSent, withNote, type Chat, type ThinkingMode, type ToolLine } from "./chat";
 import { ChatView } from "./ChatView";
 import { Sidebar } from "./Sidebar";
@@ -168,6 +168,15 @@ export default function App() {
     saveTimer.current[entryId] = setTimeout(() => void invoke("draft_set", { entryId, text }), text === "" ? 0 : 400);
   }
 
+  async function setOption(option: SessionOption) {
+    if (!selected) return;
+    try {
+      await invoke("agent_set_option", { entryId: selected, option });
+    } catch (err) {
+      update(selected, (c) => withNote(c, message(err)));
+    }
+  }
+
   async function send() {
     const id = selected;
     const text = (id && drafts[id]?.trim()) || "";
@@ -213,6 +222,7 @@ export default function App() {
               draft={drafts[selected!] ?? ""}
               onDraft={(t) => setDraft(selected!, t)}
               onSend={() => void send()}
+              onOption={(o) => void setOption(o)}
               onResume={() => void startSession(selected!, current.project.path)}
               onAnswer={(l, d, ok) => void answer(l, d, ok)}
               mode={mode}

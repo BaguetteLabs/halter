@@ -86,6 +86,12 @@ pub enum AgentEvent {
         suggestions: Vec<PermissionSuggestion>,
         tool_use_id: Option<String>,
     },
+    /// What can be chosen on this session: models, permission modes, and the mode now in force.
+    SessionOptions { models: Vec<ModelInfo>, modes: Vec<ModeInfo>, current_mode: Option<String> },
+    ModeChanged { mode: String },
+    ModelChanged { model: String },
+    /// The agent refused a mode or model change. `message` is its own reason.
+    OptionRejected { message: String },
     /// The agent refused to work because the user is not signed in. `message` says what to do.
     SignedOut { message: String },
     AgentExited { code: Option<i32> },
@@ -94,6 +100,25 @@ pub enum AgentEvent {
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PermissionSuggestion { pub label: String, pub raw: serde_json::Value }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ModelInfo {
+    pub value: String,
+    pub display_name: String,
+    pub description: Option<String>,
+    /// False when the model cannot run in the agent's automatic permission mode.
+    pub supports_auto: bool,
+    /// The full model name the agent reports once a session runs, to tell which entry is in use.
+    pub resolved: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ModeInfo { pub value: String, pub label: String, pub is_auto: bool }
+
+/// A change to a live session.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(tag = "option", content = "value", rename_all = "snake_case")]
+pub enum SessionOption { PermissionMode(String), Model(String) }
 
 /// The user's answer to a `PermissionRequest`.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
@@ -155,4 +180,6 @@ pub trait AgentSession: Send + Sync {
     async fn request(&self, kind: ReportKind) -> Result<(), AgentError>;
     /// Answers a `PermissionRequest`.
     async fn respond_permission(&self, request_id: &str, decision: PermissionDecision) -> Result<(), AgentError>;
+    /// Changes the permission mode or the model on the live session. The answer arrives as an event.
+    async fn set_option(&self, option: SessionOption) -> Result<(), AgentError>;
 }

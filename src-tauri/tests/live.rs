@@ -1,7 +1,7 @@
 //! Runs the real adapter against the installed `claude`. Costs a few tokens, so it is ignored
 //! by default: `cargo test --test live -- --ignored`.
 
-use halter_lib::agent::{AgentAdapter, AgentEvent, PermissionDecision, ReportKind, StartOptions, claude::ClaudeAdapter};
+use halter_lib::agent::{AgentAdapter, AgentEvent, PermissionDecision, ReportKind, SessionOption, StartOptions, claude::ClaudeAdapter};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -157,4 +157,42 @@ async fn a_resumed_session_remembers_and_its_history_can_be_read() {
     }).await.expect("second turn");
     assert_eq!(sid2, sid, "resume keeps the session id");
     assert!(answer.to_lowercase().contains("kiwi"), "{answer}");
+}
+
+#[tokio::test]
+#[ignore]
+async fn mode_and_model_change_on_a_live_session() {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let s = ClaudeAdapter
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None }, tx)
+        .await
+        .unwrap();
+    let mut model = String::new();
+    let (mut got_options, mut mode, mut rejected) = (false, String::new(), false);
+    let mut sent = false;
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                AgentEvent::SessionOptions { models, modes, .. } => {
+                    assert!(!models.is_empty() && modes.iter().any(|m| m.value == "plan"));
+                    got_options = true;
+                    if !sent {
+                        sent = true;
+                        s.set_option(SessionOption::PermissionMode("plan".into())).await.unwrap();
+                        s.set_option(SessionOption::PermissionMode("bogus".into())).await.unwrap();
+                        s.set_option(SessionOption::Model("haiku".into())).await.unwrap();
+                    }
+                }
+                AgentEvent::ModeChanged { mode: m } => mode = m,
+                AgentEvent::ModelChanged { model: m } => model = m,
+                AgentEvent::OptionRejected { .. } => rejected = true,
+                _ => {}
+            }
+            if got_options && !mode.is_empty() && !model.is_empty() && rejected { break; }
+        }
+    })
+    .await
+    .expect("answers within 60 s");
+    assert_eq!(mode, "plan");
+    assert!(model.contains("haiku"), "{model}");
 }
