@@ -1,11 +1,11 @@
 import { useState } from "react";
 
-export function CopyButton({ getText, label = "Copy" }: { getText: () => string; label?: string }) {
+export function CopyButton({ getText, label = "Copy", title = label }: { getText: () => string; label?: string; title?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
       className="copy"
-      title={label}
+      title={title}
       onClick={(e) => {
         e.stopPropagation();
         void navigator.clipboard.writeText(getText()).then(() => {

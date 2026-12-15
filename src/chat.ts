@@ -58,6 +58,8 @@ export function userSent(chat: Chat, text: string, now = Date.now()): Chat {
 export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
   switch (e.kind) {
     case "session_started":
+      // The start event may carry no list; keep the one asked for before the first message.
+      return e.commands.length > 0 ? { ...chat, commands: e.commands } : chat;
     case "commands_changed":
       return { ...chat, commands: e.commands };
     case "text_delta":

@@ -8,17 +8,22 @@ import { renderedText } from "./copy";
 import { keyAction, rowsFor, type SendKey } from "./composer";
 import { insertCommand, matches, slashQuery } from "./slash";
 
-// Copies the message as shown: agent text from the rendered block, user text as typed.
+// Two ways to copy a message: formatted (the agent's Markdown, as written) and plain (the text
+// as read, with no markup and no indentation). Your own messages are copied as typed.
 function CopyMessage({ line }: { line: { id: number; role: string; text?: string } }) {
+  if (line.role !== "agent") return <span className="copy-set"><CopyButton getText={() => line.text ?? ""} /></span>;
   return (
-    <CopyButton
-      label="Copy"
-      getText={() => {
-        if (line.role !== "agent") return line.text ?? "";
-        const el = document.querySelector<HTMLElement>(`[data-line="${line.id}"] .md`);
-        return el ? renderedText(el) : line.text ?? "";
-      }}
-    />
+    <span className="copy-set">
+      <CopyButton label="Copy" title="Copy with formatting (Markdown)" getText={() => line.text ?? ""} />
+      <CopyButton
+        label="Plain"
+        title="Copy as plain text"
+        getText={() => {
+          const el = document.querySelector<HTMLElement>(`[data-line="${line.id}"] .md`);
+          return el ? renderedText(el) : line.text ?? "";
+        }}
+      />
+    </span>
   );
 }
 

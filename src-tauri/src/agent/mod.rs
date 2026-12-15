@@ -104,7 +104,7 @@ pub enum PermissionDecision {
 
 /// What a session can be asked for besides a message.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ReportKind { Usage, Context }
+pub enum ReportKind { Usage, Context, Commands }
 
 #[derive(Debug, thiserror::Error)]
 pub enum AgentError {

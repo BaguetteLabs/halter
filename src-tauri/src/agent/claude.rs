@@ -68,6 +68,9 @@ fn u(v: &Value, k: &str) -> Option<u64> {
     v.get(k).and_then(Value::as_u64)
 }
 
+/// Commands seen in `terminal_slash_commands` on 2.1.346. The init event replaces this guess with the truth.
+const KNOWN_TERMINAL_ONLY: [&str; 5] = ["doctor", "send-to-project", "color", "focus", "reload-plugins"];
+
 fn commands_from(v: &Value, terminal_only: &[String]) -> Vec<CommandInfo> {
     let Some(list) = v.as_array() else { return Vec::new() };
     list.iter()
@@ -272,6 +275,11 @@ pub fn report_event(kind: ReportKind, body: &Value) -> AgentEvent {
         ReportKind::Usage => AgentEvent::UsageReport {
             windows: body.get("rate_limits").map(windows_from_rate_limits).unwrap_or_default(),
         },
+        // The CLI lists commands before any message, but does not say which are terminal-only (that
+        // comes with the init event after the first message), so the known ones are marked here.
+        ReportKind::Commands => AgentEvent::CommandsChanged {
+            commands: commands_from(body.get("commands").unwrap_or(&Value::Null), &KNOWN_TERMINAL_ONLY.map(String::from)),
+        },
         ReportKind::Context => AgentEvent::ContextReport {
             used_tokens: u(body, "totalTokens").unwrap_or(0),
             max_tokens: u(body, "maxTokens").unwrap_or(0),
@@ -286,7 +294,11 @@ pub fn user_message_line(text: &str) -> String {
 
 /// The line that asks for a usage or context report.
 pub fn report_request_line(id: &str, kind: ReportKind) -> String {
-    let subtype = match kind { ReportKind::Usage => "get_usage", ReportKind::Context => "get_context_usage" };
+    let subtype = match kind {
+        ReportKind::Usage => "get_usage",
+        ReportKind::Context => "get_context_usage",
+        ReportKind::Commands => "initialize",
+    };
     json!({ "type": "control_request", "request_id": id, "request": { "subtype": subtype } }).to_string()
 }
 
@@ -371,7 +383,7 @@ impl AgentAdapter for ClaudeAdapter {
     fn display_name(&self) -> &'static str { "Claude Code" }
     fn capabilities(&self) -> AgentCapabilities {
         AgentCapabilities {
-                        permission_prompts: true,
+            permission_prompts: true,
             subagents: true,
             thinking: true,
             usage_meters: true,
@@ -424,7 +436,10 @@ impl AgentAdapter for ClaudeAdapter {
             let code = child_r.lock().await.wait().await.ok().and_then(|s| s.code());
             let _ = events.send(AgentEvent::AgentExited { code });
         });
-        Ok(Box::new(ClaudeSession { stdin, pending, _child: child }))
+        let session = ClaudeSession { stdin, pending, _child: child };
+        // Ask for the command list now, so `/` works before the first message.
+        let _ = session.request(ReportKind::Commands).await;
+        Ok(Box::new(session))
     }
 }
 
@@ -551,5 +566,10 @@ mod tests {
         assert_eq!(report_event(ReportKind::Context, &ctx), AgentEvent::ContextReport { used_tokens: 17608, max_tokens: 1000000 });
         let line: Value = serde_json::from_str(&report_request_line("a", ReportKind::Usage)).unwrap();
         assert_eq!(line["request"]["subtype"], "get_usage");
+        let line: Value = serde_json::from_str(&report_request_line("b", ReportKind::Commands)).unwrap();
+        assert_eq!(line["request"]["subtype"], "initialize");
+        let body = json!({"commands":[{"name":"context"},{"name":"doctor"}]});
+        let AgentEvent::CommandsChanged { commands } = report_event(ReportKind::Commands, &body) else { panic!() };
+        assert_eq!(commands.iter().map(|c| (c.name.as_str(), c.terminal_only)).collect::<Vec<_>>(), [("context", false), ("doctor", true)]);
     }
 }

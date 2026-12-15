@@ -73,3 +73,6 @@ footer { position: relative; }
 .slash li.on { background: color-mix(in srgb, #2f81f7 28%, transparent); }
 .slash li span { opacity: .6; margin-left: 6px; }
 .status { display: flex; gap: 14px; padding: 4px 14px; font-size: 12px; opacity: .7; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+.copy-set { position: absolute; top: 0; right: 0; display: flex; gap: 4px; opacity: 0; transition: opacity .12s; }
+.copy-set .copy { position: static; opacity: 1; }
+.entry:hover > .copy-set { opacity: 1; }

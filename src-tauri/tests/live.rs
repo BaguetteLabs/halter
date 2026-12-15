@@ -33,6 +33,25 @@ async fn streams_one_reply_from_the_installed_claude() {
 
 #[tokio::test]
 #[ignore]
+async fn commands_arrive_before_the_first_message() {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let _session = ClaudeAdapter
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None }, tx)
+        .await
+        .expect("claude should start");
+    let commands = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            if let Some(AgentEvent::CommandsChanged { commands }) = rx.recv().await { break commands; }
+        }
+    })
+    .await
+    .expect("commands within 30 s");
+    assert!(commands.iter().any(|c| c.name == "context" && !c.terminal_only));
+    assert!(commands.iter().any(|c| c.name == "doctor" && c.terminal_only));
+}
+
+#[tokio::test]
+#[ignore]
 async fn usage_and_context_reports_arrive_as_typed_events() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let session = ClaudeAdapter

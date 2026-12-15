@@ -237,3 +237,12 @@ describe("slash autocomplete (story 2.4)", () => {
     expect(c.commands).toHaveLength(4);
   });
 });
+
+describe("commands before the first message", () => {
+  it("keeps the early command list when the start event carries none", () => {
+    const list = [{ name: "context", description: null, terminal_only: false }];
+    let c = applyEvent(emptyChat(), { kind: "commands_changed", commands: list });
+    c = applyEvent(c, { kind: "session_started", session_id: "s", model: null, permission_mode: null, cwd: null, version: null, commands: [] });
+    expect(c.commands).toEqual(list);
+  });
+});

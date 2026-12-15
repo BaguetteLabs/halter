@@ -23,6 +23,13 @@ export function renderedText(root: HTMLElement): string {
   return text || cleanProse(root.innerText);
 }
 
+/** The selection as HTML, so a rich editor keeps titles, bold, lists and code. */
+export function selectionHtml(selection: Selection): string {
+  const box = document.createElement("div");
+  for (let i = 0; i < selection.rangeCount; i++) box.appendChild(selection.getRangeAt(i).cloneContents());
+  return box.innerHTML;
+}
+
 /** Text for a selection copied with ⌘C: code stays indented relative to itself. */
 export function selectionText(selection: Selection): string {
   const text = selection.toString();

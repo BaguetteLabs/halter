@@ -7,7 +7,7 @@ import { applyEvent, emptyChat, permissionAnswered, userSent, withNote, type Cha
 import { ChatView } from "./ChatView";
 import { Sidebar } from "./Sidebar";
 import { findEntry, type Project } from "./projects";
-import { selectionText } from "./copy";
+import { selectionHtml, selectionText } from "./copy";
 import type { SendKey } from "./composer";
 
 type Settings = { settings: { thinking: string; send_key: string } };
@@ -32,7 +32,9 @@ export default function App() {
     const onCopy = (e: ClipboardEvent) => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || (e.target instanceof HTMLElement && e.target.closest("textarea, input"))) return;
+      // Plain fields get clean text; rich editors get the formatting too.
       e.clipboardData?.setData("text/plain", selectionText(sel));
+      e.clipboardData?.setData("text/html", selectionHtml(sel));
       e.preventDefault();
     };
     document.addEventListener("copy", onCopy);
