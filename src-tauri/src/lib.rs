@@ -2,6 +2,7 @@ pub mod agent;
 pub mod git;
 pub mod projects;
 pub mod settings;
+pub mod telemetry;
 mod state;
 
 use agent::{AgentAdapter, AgentError, AgentEvent, AgentSession, ReportKind, StartOptions, claude::ClaudeAdapter};
