@@ -21,6 +21,12 @@ pub struct Project {
     pub path: String,
     pub name: String,
     pub entries: Vec<EntryRec>,
+    /// A color chosen by the user, as `#rrggbb`. `None` means derive it from the logo.
+    #[serde(default)]
+    pub color: Option<String>,
+    /// A logo image chosen by the user (a path). `None` means find one in the project.
+    #[serde(default)]
+    pub logo: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -55,6 +61,8 @@ pub fn add(root: &Path, path: &str) -> std::io::Result<Vec<Project>> {
             id: uuid::Uuid::new_v4().to_string(),
             path: path.to_string(),
             name,
+            color: None,
+            logo: None,
             entries: vec![EntryRec { id: uuid::Uuid::new_v4().to_string(), kind: "agent".into(), agent_kind: Some("claude".into()), session_id: None }],
         });
         save(root, &projects)?;
@@ -95,6 +103,27 @@ pub fn remove_entry(root: &Path, entry_id: &str) -> std::io::Result<Vec<Project>
         if p.entries.len() > 1 { p.entries.retain(|e| e.id != entry_id); }
     }
     save(root, &projects)?;
+    Ok(projects)
+}
+
+/// Sets or clears the color and logo of a project. `reset` clears both.
+pub fn customize(root: &Path, id: &str, name: Option<&str>, color: Option<&str>, logo: Option<&str>, reset: bool) -> Result<Vec<Project>, String> {
+    if let Some(c) = color {
+        let ok = c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit());
+        if !ok { return Err(format!("{c} is not a color like #2ec4b6")); }
+    }
+    if let Some(n) = name { if n.trim().is_empty() || n.len() > 60 { return Err("The name must be 1 to 60 characters.".into()); } }
+    let mut projects = load(root);
+    let Some(p) = projects.iter_mut().find(|p| p.id == id) else { return Err("no such project".into()) };
+    if reset {
+        p.color = None;
+        p.logo = None;
+    } else {
+        if let Some(c) = color { p.color = Some(c.to_string()); }
+        if let Some(l) = logo { p.logo = Some(l.to_string()); }
+        if let Some(n) = name { p.name = n.trim().to_string(); }
+    }
+    save(root, &projects).map_err(|e| e.to_string())?;
     Ok(projects)
 }
 
@@ -164,6 +193,29 @@ mod tests {
         let after = remove_entry(t.path(), &new_id.unwrap()).unwrap();
         assert_eq!(after[0].entries.len(), 1);
         assert_eq!(list[0].entries.len(), 2);
+    }
+
+    #[test]
+    fn a_color_and_logo_override_persists_and_can_be_reset() {
+        let t = tempfile::tempdir().unwrap();
+        let id = add(t.path(), "/a/one").unwrap()[0].id.clone();
+        customize(t.path(), &id, None, Some("#2ec4b6"), Some("/x/logo.png"), false).unwrap();
+        let p = &load(t.path())[0];
+        assert_eq!((p.color.as_deref(), p.logo.as_deref()), (Some("#2ec4b6"), Some("/x/logo.png")));
+        customize(t.path(), &id, Some("My app"), None, None, false).unwrap();
+        assert_eq!(load(t.path())[0].name, "My app");
+        customize(t.path(), &id, None, None, None, true).unwrap();
+        assert_eq!((load(t.path())[0].color.clone(), load(t.path())[0].logo.clone()), (None, None));
+    }
+
+    #[test]
+    fn bad_colors_and_unknown_projects_are_refused() {
+        let t = tempfile::tempdir().unwrap();
+        let id = add(t.path(), "/a/one").unwrap()[0].id.clone();
+        assert!(customize(t.path(), &id, None, Some("red"), None, false).is_err());
+        assert!(customize(t.path(), &id, None, Some("#12345"), None, false).is_err());
+        assert!(customize(t.path(), "nope", None, Some("#112233"), None, false).is_err());
+        assert!(customize(t.path(), &id, Some("  "), None, None, false).is_err());
     }
 
     #[test]

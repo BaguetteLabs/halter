@@ -514,3 +514,26 @@ describe("settings screen (story 8.3)", () => {
     expect(optionsFor(f, "tiny")[0]).toEqual({ value: "tiny", label: "tiny" });
   });
 });
+
+import { colorFromName, dominantColor, initial } from "./color";
+
+describe("project color (story 3.4)", () => {
+  const px = (...p: [number, number, number, number][]) => p.flat();
+
+  it("takes the color of a logo, ignoring white, grey and see-through pixels", () => {
+    const rgba = px([255, 255, 255, 255], [128, 128, 128, 255], [20, 200, 20, 0], [220, 40, 40, 255], [200, 30, 30, 255]);
+    expect(dominantColor(rgba)).toBe("#d22323");
+  });
+
+  it("gives nothing for a grey or empty logo", () => {
+    expect(dominantColor(px([10, 10, 10, 255], [250, 250, 250, 255]))).toBeNull();
+    expect(dominantColor([])).toBeNull();
+  });
+
+  it("derives a stable color and an initial from the name, so a project without an icon still has an identity", () => {
+    expect(colorFromName("halter")).toBe(colorFromName("halter"));
+    expect(colorFromName("halter")).not.toBe(colorFromName("vigie"));
+    expect(colorFromName("x")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(initial("  vigie")).toBe("V");
+  });
+});

@@ -185,3 +185,13 @@ footer { position: relative; }
 .field select { font: inherit; padding: 4px 6px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; }
 .settings-error { color: var(--danger); }
 .settings-note { opacity: .6; font-size: 12px; margin: 12px 0 0; }
+.avatar { display: inline-grid; place-items: center; border-radius: 5px; margin-right: 7px; font-size: 10px; font-weight: 700; color: #fff; overflow: hidden; flex: none; vertical-align: middle; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.ctx { position: fixed; z-index: 30; margin: 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.4); min-width: 11em; }
+.ctx li { padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+.ctx li:hover { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.customize-preview { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; font-weight: 600; }
+.customize-actions { display: flex; justify-content: space-between; margin-top: 14px; }
+.customize-actions .primary { background: var(--accent); color: var(--accent-fg); border: 0; }
+.field input { font: inherit; padding: 4px 6px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; }
+.field input[type="color"] { padding: 0; width: 3em; height: 1.8em; }

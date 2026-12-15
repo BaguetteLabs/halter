@@ -15,6 +15,7 @@ import { changedFiles } from "./changed";
 import { SubagentPane } from "./SubagentPane";
 import { resolveTheme } from "./theme";
 import { SettingsPanel } from "./SettingsPanel";
+import { Customize } from "./Customize";
 import { paneAfterClick, paneAfterStart } from "./panes";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
@@ -36,6 +37,7 @@ export default function App() {
   const [now, setNow] = useState(Date.now());
   const [theme, setTheme] = useState("auto");
   const [cfg, setCfg] = useState<Record<string, string>>({});
+  const [customizing, setCustomizing] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [systemDark, setSystemDark] = useState(window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -190,6 +192,16 @@ export default function App() {
     if (selected === entryId) setSelected(list.flatMap((p) => p.entries)[0]?.id ?? null);
   }
 
+  async function customize(id: string, v: { name: string; color: string; logo: string | null } | null) {
+    try {
+      const list = await invoke<Project[]>("project_customize", v ? { id, name: v.name, color: v.color, logo: v.logo, reset: false } : { id, reset: true });
+      setProjects(list);
+      setCustomizing(null);
+    } catch (err) {
+      if (selected) update(selected, (c) => withNote(c, message(err)));
+    }
+  }
+
   async function removeProject(id: string) {
     const gone = projects.find((p) => p.id === id)?.entries.map((e) => e.id) ?? [];
     const list = await invoke<Project[]>("project_remove", { id });
@@ -264,7 +276,7 @@ export default function App() {
 
   return (
     <main className={`app${openLine ? " with-pane" : ""}`}>
-      <Sidebar projects={projects} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id) => void addAgent(id)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} />
+      <Sidebar projects={projects} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id) => void addAgent(id)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} />
       <div className="main">
         {current && current.entry.kind === "agent" ? (
           <>
@@ -290,6 +302,14 @@ export default function App() {
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>
         )}
       </div>
+      {customizing && projects.find((p) => p.id === customizing) && (
+        <Customize
+          project={projects.find((p) => p.id === customizing)!}
+          onClose={() => setCustomizing(null)}
+          onSave={(v) => void customize(customizing, v)}
+          onReset={() => void customize(customizing, null)}
+        />
+      )}
       {showSettings && <SettingsPanel values={cfg} onChange={(k, v) => void changeSetting(k, v)} onClose={() => setShowSettings(false)} error={settingsError} />}
       {openLine && selected && (
         <SubagentPane line={openLine} chat={chat} mode={mode} now={now} onClose={() => setPane((p) => ({ ...p, [selected]: null }))} onAnswer={(l, d, ok) => void answer(l, d, ok)} />

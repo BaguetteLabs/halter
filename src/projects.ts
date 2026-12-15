@@ -1,6 +1,6 @@
 // Mirrors src-tauri/src/projects.rs.
 export interface EntryRec { id: string; kind: "agent" | "terminal" | "files"; agent_kind: string | null; session_id: string | null }
-export interface Project { id: string; path: string; name: string; entries: EntryRec[] }
+export interface Project { id: string; path: string; name: string; entries: EntryRec[]; color: string | null; logo: string | null }
 
 export function findEntry(projects: Project[], entryId: string | null): { project: Project; entry: EntryRec } | null {
   for (const project of projects) {

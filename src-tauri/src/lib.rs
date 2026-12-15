@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod drafts;
 pub mod git;
+pub mod logo;
 pub mod projects;
 pub mod settings;
 pub mod telemetry;
@@ -124,6 +125,19 @@ fn settings_set(key: String, value: String) -> Result<(), CommandError> {
     settings::set_key(&settings::root_dir(), &key, &value).map_err(|message| CommandError { code: "invalid_setting", message })
 }
 
+/// The logo to show for a project, as a data URL, or nothing.
+#[tauri::command]
+fn project_logo(path: String, chosen: Option<String>) -> Option<String> {
+    logo::resolve(std::path::Path::new(&path), chosen.as_deref())
+}
+
+/// Changes a project's name, color or logo, or resets color and logo.
+#[tauri::command]
+fn project_customize(id: String, name: Option<String>, color: Option<String>, logo: Option<String>, reset: bool) -> Result<Vec<projects::Project>, CommandError> {
+    projects::customize(&settings::root_dir(), &id, name.as_deref(), color.as_deref(), logo.as_deref(), reset)
+        .map_err(|message| CommandError { code: "invalid_input", message })
+}
+
 #[tauri::command]
 fn drafts_get() -> std::collections::BTreeMap<String, String> { drafts::load(&settings::root_dir()) }
 
@@ -206,7 +220,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, project_logo, project_customize, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }
