@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { describe, expect, it } from "vitest";
 import type { AgentEvent } from "./agent";
 import { applyEvent, elapsed, emptyChat, subagentElapsed, userSent, type Chat, type SubagentLine } from "./chat";
@@ -479,6 +480,21 @@ describe("theme (story 8.1)", () => {
 
   it("a named theme wins, and an unknown name falls back to the system choice", () => {
     expect(resolveTheme("halter-light", true)).toBe("halter-light");
-    expect(resolveTheme("dracula", true)).toBe("halter-dark");
+    expect(resolveTheme("dracula", false)).toBe("dracula");
+    expect(resolveTheme("not-a-theme", true)).toBe("halter-dark");
+  });
+
+  it("has 11 themes and each defines every color variable", async () => {
+    const { THEMES } = await import("./theme");
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css.length).toBeGreaterThan(1000);
+    const vars = ["bg", "sidebar", "panel", "fg", "muted", "line", "accent", "accent-fg", "success", "danger", "warning", "syn-keyword", "syn-string", "syn-function", "syn-number"];
+    expect(THEMES).toHaveLength(11);
+    for (const id of THEMES) {
+      const block = new RegExp(`:root\\[data-theme="${id}"\\] \\{([^}]*)\\}`).exec(css);
+      expect(block, id).not.toBeNull();
+      for (const v of vars) expect(block![1], `${id} ${v}`).toContain(`--${v}:`);
+    }
   });
 });
