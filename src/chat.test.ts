@@ -36,7 +36,9 @@ describe("chat", () => {
   it("says when the agent stops", () => {
     const c = run([{ kind: "agent_exited", code: 1 }]);
     expect(c.running).toBe(false);
-    expect(texts(c)[texts(c).length - 1]).toBe("The agent stopped (code 1).");
+    expect(c.exited).toBe(true);
+    expect(texts(c)).toEqual(["hi", "Session ended", "The agent stopped (code 1)."]);
+    expect(texts(run([{ kind: "agent_exited", code: null }]))).toEqual(["hi", "Session ended"]);
   });
 });
 
@@ -299,5 +301,33 @@ describe("meters (stories 7.2 and 7.3)", () => {
     expect(resetText("2026-12-15T10:30:00Z", now)).toBe("resets in 30 min");
     expect(resetText(String((now + 3 * 3600_000) / 1000), now)).toBe("resets in 3 h");
     expect(resetText(null, now)).toBeNull();
+  });
+});
+
+import { applyHistory } from "./chat";
+
+describe("resume and history (story 1.10)", () => {
+  const item = (at_ms: number | null, event: AgentEvent) => ({ at_ms, event });
+
+  it("rebuilds earlier messages with their own times and marks where they end", () => {
+    const c = applyHistory(emptyChat(), [
+      item(1000, { kind: "user_echo", text: "remember kiwi", parent_tool_use_id: null }),
+      item(2000, { kind: "tool_call", tool_use_id: "t", name: "Read", input: {}, parent_tool_use_id: null }),
+      item(3000, { kind: "tool_result", tool_use_id: "t", content: "x", is_error: false, parent_tool_use_id: null }),
+      item(4000, { kind: "assistant_text", text: "ok", parent_tool_use_id: null }),
+      item(5000, { kind: "assistant_text", text: "also", parent_tool_use_id: null }),
+    ], 9000);
+    expect(c.lines.map((l) => l.role)).toEqual(["user", "tool", "agent", "agent", "divider"]);
+    expect(c.lines.slice(0, 4).map((l) => l.at)).toEqual([1000, 2000, 4000, 5000]);
+    expect(c.busy).toBe(false);
+  });
+
+  it("adds nothing when there is no history", () => {
+    expect(applyHistory(emptyChat(), []).lines).toEqual([]);
+  });
+
+  it("shows a signed-out message from the agent", () => {
+    const c = applyEvent(emptyChat(), { kind: "signed_out", message: "Claude Code is signed out." });
+    expect(texts(c)).toEqual(["Claude Code is signed out."]);
   });
 });

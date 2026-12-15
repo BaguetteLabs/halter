@@ -6,7 +6,7 @@ pub mod claude;
 pub mod fake;
 
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tokio::sync::mpsc;
 
 /// What an agent can do. The UI shows a feature only when its flag is true.
@@ -86,6 +86,8 @@ pub enum AgentEvent {
         suggestions: Vec<PermissionSuggestion>,
         tool_use_id: Option<String>,
     },
+    /// The agent refused to work because the user is not signed in. `message` says what to do.
+    SignedOut { message: String },
     AgentExited { code: Option<i32> },
     Unknown { r#type: String, subtype: Option<String> },
 }
@@ -108,8 +110,9 @@ pub enum ReportKind { Usage, Context, Commands }
 
 #[derive(Debug, thiserror::Error)]
 pub enum AgentError {
-    #[error("the agent binary was not found")]
-    Missing,
+    /// Carries the agent's display name, so the message never names a fixed agent (RULE-12).
+    #[error("{0} not found. Install it, then reopen Halter.")]
+    Missing(&'static str),
     #[error("could not start the agent: {0}")]
     Start(String),
     #[error("the agent is not running")]
@@ -121,6 +124,8 @@ pub enum AgentError {
 pub struct StartOptions {
     pub cwd: PathBuf,
     pub binary: Option<PathBuf>,
+    /// A stored session to continue. `None` starts a new one.
+    pub resume: Option<String>,
     /// Permission mode to start in; `None` leaves the agent's own default (the user's setting).
     pub mode: Option<String>,
 }
@@ -134,7 +139,14 @@ pub trait AgentAdapter: Send + Sync {
     fn capabilities(&self) -> AgentCapabilities;
     /// Starts the agent. Events flow into `events` until the agent exits.
     async fn start(&self, opts: StartOptions, events: mpsc::UnboundedSender<AgentEvent>) -> Result<Box<dyn AgentSession>, AgentError>;
+    /// Earlier messages of a stored session, oldest first, for when Halter reopens. Empty when the
+    /// agent keeps none or they cannot be read. Never an error: history is a nicety.
+    fn history(&self, _cwd: &Path, _session_id: &str) -> Vec<HistoryItem> { Vec::new() }
 }
+
+/// One earlier message, with the time the agent recorded for it (milliseconds since 1970).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HistoryItem { pub at_ms: Option<i64>, pub event: AgentEvent }
 
 #[async_trait::async_trait]
 pub trait AgentSession: Send + Sync {

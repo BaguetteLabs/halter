@@ -31,7 +31,7 @@ struct CommandError {
 impl From<AgentError> for CommandError {
     fn from(e: AgentError) -> Self {
         let code = match e {
-            AgentError::Missing => "agent_missing",
+            AgentError::Missing(_) => "agent_missing",
             AgentError::Start(_) => "agent_failed",
             AgentError::NotRunning => "agent_failed",
             AgentError::Unsupported => "unsupported",
@@ -49,13 +49,18 @@ async fn agent_start(app: AppHandle, entries: State<'_, Entries>, store: State<'
     }
     let (tx, mut rx) = mpsc::unbounded_channel::<AgentEvent>();
     let mode = store.get().0.agents.get("claude").and_then(|a| a.permission_mode.clone());
-    let session = ClaudeAdapter.start(StartOptions { cwd: path, binary: None, mode }, tx).await?;
+    // Continue the stored session of this entry, if it has one.
+    let resume = projects::session_of(&settings::root_dir(), &entry_id);
+    let session = ClaudeAdapter.start(StartOptions { cwd: path, binary: None, mode, resume }, tx).await?;
     entries.0.lock().await.insert(entry_id.clone(), Arc::from(session));
     let id = entry_id.clone();
     tokio::spawn(async move {
         let mut seq = 0u64;
         while let Some(event) = rx.recv().await {
             seq += 1;
+            if let AgentEvent::SessionStarted { session_id, .. } = &event {
+                let _ = projects::set_session(&settings::root_dir(), &id, session_id);
+            }
             let _ = app.emit("entry_event", EntryEvent { entry_id: id.clone(), seq, event });
         }
         // The agent ended: forget the session so its process handle is released.
@@ -68,6 +73,15 @@ async fn agent_start(app: AppHandle, entries: State<'_, Entries>, store: State<'
 #[tauri::command]
 async fn git_status(path: String) -> Option<git::GitStatus> {
     tokio::task::spawn_blocking(move || git::status(std::path::Path::new(&path))).await.ok().flatten()
+}
+
+/// Earlier messages of an entry's stored session, for when Halter reopens.
+#[tauri::command]
+fn entry_history(entry_id: String, cwd: String) -> Vec<agent::HistoryItem> {
+    match projects::session_of(&settings::root_dir(), &entry_id) {
+        Some(sid) => ClaudeAdapter.history(std::path::Path::new(&cwd), &sid),
+        None => Vec::new(),
+    }
 }
 
 #[tauri::command]
@@ -146,7 +160,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, git_status, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, settings_get, git_status, entry_history, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

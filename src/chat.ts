@@ -17,9 +17,9 @@ export type SubagentLine = Base & {
 export type Line = TextLine | ToolLine | ThinkingLine | DividerLine | SubagentLine;
 type NewLine<T = Line> = T extends Line ? Omit<T, "id" | "at"> : never;
 export type ThinkingMode = "hidden" | "timer" | "expanded";
-export interface Chat { lines: Line[]; busy: boolean; running: boolean; nextId: number; commands: CommandInfo[]; context: { used: number; max: number } | null }
+export interface Chat { lines: Line[]; busy: boolean; running: boolean; exited: boolean; nextId: number; commands: CommandInfo[]; context: { used: number; max: number } | null }
 
-export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, nextId: 1, commands: [], context: null });
+export const emptyChat = (): Chat => ({ lines: [], busy: false, running: true, exited: false, nextId: 1, commands: [], context: null });
 
 function add(chat: Chat, line: NewLine, at: number): Chat {
   return { ...chat, lines: [...chat.lines, { ...line, id: chat.nextId, at } as Line], nextId: chat.nextId + 1 };
@@ -128,8 +128,12 @@ export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
       // The request came before its tool call: show the call now, the call event is then ignored.
       return add(closeThinking(chat, now), { role: "tool", toolUseId: e.tool_use_id ?? e.request_id, name: e.tool_name, input: e.input, result: null, permission }, now);
     }
-    case "agent_exited":
-      return push({ ...closeThinking(chat, now), busy: false, running: false }, "note", `The agent stopped${e.code === null ? "" : ` (code ${e.code})`}.`, now);
+    case "signed_out":
+      return push({ ...closeThinking(chat, now), busy: false }, "note", e.message, now);
+    case "agent_exited": {
+      const ended = add({ ...closeThinking(chat, now), busy: false, running: false, exited: true }, { role: "divider", label: "Session ended" }, now);
+      return e.code ? push(ended, "note", `The agent stopped (code ${e.code}).`, now) : ended;
+    }
     default:
       return chat;
   }
@@ -161,3 +165,15 @@ export const permissionAnswered = (chat: Chat, requestId: string, allowed: boole
 
 /// True while any request waits for the user.
 export const waitingForApproval = (chat: Chat): boolean => chat.lines.some((l) => l.role === "tool" && l.permission?.state === "pending");
+
+/** The agent's earlier messages, put in front of a resumed session. Each keeps the time the agent recorded. */
+export function applyHistory(chat: Chat, items: { at_ms: number | null; event: AgentEvent }[], now = Date.now()): Chat {
+  let c = chat;
+  for (const { at_ms, event } of items) {
+    const at = at_ms ?? now;
+    if (event.kind === "user_echo") c = push(c, "user", event.text, at);
+    else if (event.kind === "assistant_text") c = push(closeThinking(c, at), "agent", event.text, at); // each block stays its own message
+    else c = applyEvent(c, event, at);
+  }
+  return items.length ? add(closeThinking(c, now), { role: "divider", label: "Earlier messages above" }, now) : c;
+}

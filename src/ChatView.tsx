@@ -111,13 +111,14 @@ export interface ChatViewProps {
   draft: string;
   onDraft: (text: string) => void;
   onSend: () => void;
+  onResume: () => void;
   onAnswer: (line: ToolLine, d: PermissionDecision, allowed: boolean) => void;
   mode: ThinkingMode;
   sendKey: SendKey;
   now: number;
 }
 
-export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onAnswer, mode, sendKey, now }: ChatViewProps) {
+export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onResume, onAnswer, mode, sendKey, now }: ChatViewProps) {
   const [cursor, setCursor] = useState(0);
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -145,6 +146,12 @@ export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onAn
           return <div key={l.id} data-line={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}{l.role !== "note" && <CopyMessage line={l} />}</div>;
         })}
       </section>
+      {chat.exited && (
+        <div className="ended">
+          <span>Session ended.</span>
+          <button className="primary" onClick={onResume}>Resume</button>
+        </div>
+      )}
       <footer>
         {options.length > 0 && (
           <ul className="slash" role="listbox">

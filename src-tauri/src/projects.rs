@@ -10,6 +10,9 @@ pub struct EntryRec {
     /// "agent", "terminal" or "files".
     pub kind: String,
     pub agent_kind: Option<String>,
+    /// The agent's session id, saved once the session starts, so reopening can resume it.
+    #[serde(default)]
+    pub session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -52,11 +55,24 @@ pub fn add(root: &Path, path: &str) -> std::io::Result<Vec<Project>> {
             id: uuid::Uuid::new_v4().to_string(),
             path: path.to_string(),
             name,
-            entries: vec![EntryRec { id: uuid::Uuid::new_v4().to_string(), kind: "agent".into(), agent_kind: Some("claude".into()) }],
+            entries: vec![EntryRec { id: uuid::Uuid::new_v4().to_string(), kind: "agent".into(), agent_kind: Some("claude".into()), session_id: None }],
         });
         save(root, &projects)?;
     }
     Ok(projects)
+}
+
+pub fn session_of(root: &Path, entry_id: &str) -> Option<String> {
+    load(root).iter().flat_map(|p| &p.entries).find(|e| e.id == entry_id).and_then(|e| e.session_id.clone())
+}
+
+/// Saves the session id of an entry. Nothing is written if it is already that value.
+pub fn set_session(root: &Path, entry_id: &str, session_id: &str) -> std::io::Result<()> {
+    let mut projects = load(root);
+    let Some(entry) = projects.iter_mut().flat_map(|p| p.entries.iter_mut()).find(|e| e.id == entry_id) else { return Ok(()) };
+    if entry.session_id.as_deref() == Some(session_id) { return Ok(()); }
+    entry.session_id = Some(session_id.to_string());
+    save(root, &projects)
 }
 
 /// Removes a project and returns the list plus the removed entry ids, so the core can stop them.
@@ -81,6 +97,24 @@ mod tests {
         let again = load(t.path()); // a new launch reads the file
         assert_eq!(again.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["one", "two"]);
         assert!(again.iter().all(|p| p.entries.len() == 1 && p.entries[0].kind == "agent" && p.entries[0].agent_kind.as_deref() == Some("claude")));
+    }
+
+    #[test]
+    fn the_session_id_is_saved_per_entry_and_survives_a_restart() {
+        let t = tempfile::tempdir().unwrap();
+        let list = add(t.path(), "/a/one").unwrap();
+        let entry = list[0].entries[0].id.clone();
+        assert_eq!(session_of(t.path(), &entry), None);
+        set_session(t.path(), &entry, "sess-1").unwrap();
+        set_session(t.path(), "unknown-entry", "x").unwrap(); // an unknown entry is ignored
+        assert_eq!(session_of(t.path(), &entry), Some("sess-1".into()));
+    }
+
+    #[test]
+    fn an_old_file_without_session_ids_still_loads() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("projects.json"), r#"{"version":1,"projects":[{"id":"p","path":"/a","name":"a","entries":[{"id":"e","kind":"agent","agent_kind":"claude"}]}]}"#).unwrap();
+        assert_eq!(load(t.path())[0].entries[0].session_id, None);
     }
 
     #[test]

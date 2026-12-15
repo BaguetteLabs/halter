@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { CommandError, EntryEvent, PermissionDecision } from "./agent";
-import { applyEvent, emptyChat, permissionAnswered, userSent, withNote, type Chat, type ThinkingMode, type ToolLine } from "./chat";
+import type { AgentEvent, CommandError, EntryEvent, PermissionDecision } from "./agent";
+import { applyEvent, applyHistory, emptyChat, permissionAnswered, userSent, withNote, type Chat, type ThinkingMode, type ToolLine } from "./chat";
 import { ChatView } from "./ChatView";
 import { Sidebar } from "./Sidebar";
 import { findEntry, type Project } from "./projects";
@@ -63,6 +63,8 @@ export default function App() {
       if (ev.kind === "usage_report" || ev.kind === "rate_limit") setWindows((w) => mergeWindows(w, ev.windows));
       // Ask for fresh numbers after each turn, so the meters match what /context and /usage would say.
       if (ev.kind === "turn_result") void refreshReports(payload.entry_id);
+      // The core saves the session id when the session starts; reload so a restart can resume it.
+      if (ev.kind === "session_started") void invoke<Project[]>("projects_get").then(setProjects);
       if (payload.event.kind === "agent_exited") { live.current.delete(payload.entry_id); force((n) => n + 1); }
     });
     return () => void un.then((f) => f());
@@ -88,9 +90,21 @@ export default function App() {
     const hit = findEntry(list, entryId);
     if (!hit || hit.entry.kind !== "agent" || live.current.has(entryId) || chats[entryId]) return;
     live.current.add(entryId);
-    update(entryId, (c) => c);
+    // A stored session: show its earlier messages, then continue it.
+    if (hit.entry.session_id) {
+      const items = await invoke<{ at_ms: number | null; event: AgentEvent }[]>("entry_history", { entryId, cwd: hit.project.path }).catch(() => []);
+      update(entryId, (c) => applyHistory(c, items));
+    } else {
+      update(entryId, (c) => c);
+    }
+    await startSession(entryId, hit.project.path);
+  }
+
+  async function startSession(entryId: string, cwd: string) {
+    live.current.add(entryId);
+    update(entryId, (c) => ({ ...c, running: true, exited: false }));
     try {
-      await invoke("agent_start", { entryId, cwd: hit.project.path });
+      await invoke("agent_start", { entryId, cwd });
       refreshReports(entryId);
     } catch (err) {
       live.current.delete(entryId);
@@ -176,6 +190,7 @@ export default function App() {
               draft={drafts[selected!] ?? ""}
               onDraft={(t) => setDrafts((d) => ({ ...d, [selected!]: t }))}
               onSend={() => void send()}
+              onResume={() => void startSession(selected!, current.project.path)}
               onAnswer={(l, d, ok) => void answer(l, d, ok)}
               mode={mode}
               sendKey={sendKey}

@@ -47,7 +47,7 @@ mod tests {
     #[tokio::test]
     async fn the_fake_drives_the_same_events_with_no_capabilities() {
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let s = FakeAgent.start(StartOptions { cwd: ".".into(), binary: None, mode: None }, tx).await.unwrap();
+        let s = FakeAgent.start(StartOptions { cwd: ".".into(), binary: None, mode: None, resume: None }, tx).await.unwrap();
         s.send("hi").await.unwrap();
         assert!(matches!(rx.recv().await, Some(AgentEvent::AssistantText { text, .. }) if text == "echo hi"));
         assert!(matches!(rx.recv().await, Some(AgentEvent::TurnResult { .. })));

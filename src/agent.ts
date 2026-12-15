@@ -27,6 +27,7 @@ export type AgentEvent =
   | { kind: "usage_report"; windows: LimitWindow[] }
   | { kind: "context_report"; used_tokens: number; max_tokens: number }
   | { kind: "permission_request"; request_id: string; tool_name: string; input: unknown; description: string | null; suggestions: PermissionSuggestion[]; tool_use_id: string | null }
+  | { kind: "signed_out"; message: string }
   | { kind: "agent_exited"; code: number | null }
   | { kind: "unknown"; type: string; subtype: string | null };
 

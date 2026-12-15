@@ -11,7 +11,7 @@ async fn streams_one_reply_from_the_installed_claude() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let dir = std::env::temp_dir();
     let session = ClaudeAdapter
-        .start(StartOptions { cwd: dir, binary: None, mode: None }, tx)
+        .start(StartOptions { cwd: dir, binary: None, mode: None, resume: None }, tx)
         .await
         .expect("claude should start");
     session.send("Say hello in one short sentence.").await.unwrap();
@@ -36,7 +36,7 @@ async fn streams_one_reply_from_the_installed_claude() {
 async fn commands_arrive_before_the_first_message() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let _session = ClaudeAdapter
-        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None }, tx)
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None }, tx)
         .await
         .expect("claude should start");
     let commands = tokio::time::timeout(Duration::from_secs(30), async {
@@ -55,7 +55,7 @@ async fn commands_arrive_before_the_first_message() {
 async fn usage_and_context_reports_arrive_as_typed_events() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let session = ClaudeAdapter
-        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None }, tx)
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None }, tx)
         .await
         .expect("claude should start");
     session.request(ReportKind::Usage).await.unwrap();
@@ -82,7 +82,7 @@ async fn write_file_and_answer(allow: bool) -> bool {
     std::fs::create_dir_all(&dir).unwrap();
     let (tx, mut rx) = mpsc::unbounded_channel();
     let session = ClaudeAdapter
-        .start(StartOptions { cwd: dir.clone(), binary: None, mode: Some("default".into()) }, tx)
+        .start(StartOptions { cwd: dir.clone(), binary: None, mode: Some("default".into()), resume: None }, tx)
         .await
         .expect("claude should start");
     session.send("Create a file named hello.txt containing the word hi. Use the Write tool.").await.unwrap();
@@ -113,4 +113,48 @@ async fn write_file_and_answer(allow: bool) -> bool {
 async fn an_allowed_write_happens_and_a_denied_one_does_not() {
     assert!(write_file_and_answer(true).await, "allowed write should create the file");
     assert!(!write_file_and_answer(false).await, "denied write must not create the file");
+}
+
+#[tokio::test]
+#[ignore]
+async fn a_resumed_session_remembers_and_its_history_can_be_read() {
+    let dir = std::env::temp_dir().join(format!("halter-resume-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // First run: tell it a word, note the session id, then stop the process.
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let first = ClaudeAdapter.start(StartOptions { cwd: dir.clone(), binary: None, mode: None, resume: None }, tx).await.unwrap();
+    first.send("Remember the word kiwi. Reply only: ok.").await.unwrap();
+    let mut sid = String::new();
+    tokio::time::timeout(Duration::from_secs(90), async {
+        while let Some(ev) = rx.recv().await {
+            if let AgentEvent::SessionStarted { session_id, .. } = &ev { sid = session_id.clone(); }
+            if matches!(ev, AgentEvent::TurnResult { .. }) { break; }
+        }
+    }).await.expect("first turn");
+    drop(first);
+    assert!(!sid.is_empty());
+
+    // History comes from the transcript file.
+    let history = ClaudeAdapter.history(&dir, &sid);
+    assert!(history.iter().any(|h| matches!(&h.event, AgentEvent::UserEcho { text, .. } if text.contains("kiwi"))), "{history:?}");
+    assert!(history.iter().all(|h| h.at_ms.is_some()));
+
+    // Second run: resume, and it still knows the word.
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let second = ClaudeAdapter.start(StartOptions { cwd: dir, binary: None, mode: None, resume: Some(sid.clone()) }, tx).await.unwrap();
+    second.send("What word did I ask you to remember?").await.unwrap();
+    let (mut answer, mut sid2) = (String::new(), String::new());
+    tokio::time::timeout(Duration::from_secs(90), async {
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                AgentEvent::SessionStarted { session_id, .. } => sid2 = session_id,
+                AgentEvent::AssistantText { text, .. } => answer = text,
+                AgentEvent::TurnResult { .. } => break,
+                _ => {}
+            }
+        }
+    }).await.expect("second turn");
+    assert_eq!(sid2, sid, "resume keeps the session id");
+    assert!(answer.to_lowercase().contains("kiwi"), "{answer}");
 }

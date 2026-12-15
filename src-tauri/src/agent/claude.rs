@@ -15,7 +15,7 @@ pub struct ClaudeAdapter;
 
 /// The arguments Halter starts `claude` with. Never `-p` or `--print` (RULE-1):
 /// a test below enforces it.
-pub fn build_args(mode: Option<&str>) -> Vec<String> {
+pub fn build_args(mode: Option<&str>, resume: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = [
         "--output-format", "stream-json",
         "--input-format", "stream-json",
@@ -29,7 +29,80 @@ pub fn build_args(mode: Option<&str>) -> Vec<String> {
     if let Some(m) = mode {
         args.extend(["--permission-mode".to_string(), m.to_string()]);
     }
+    if let Some(id) = resume {
+        args.extend(["--resume".to_string(), id.to_string()]);
+    }
     args
+}
+
+/// Folder name the CLI uses for a working directory: every character that is not a letter or a
+/// digit becomes `-` (checked on 2.1.346, see docs/spikes/resume-2026-12-15).
+pub fn transcript_dir_name(cwd: &Path) -> String {
+    let real = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    real.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+}
+
+/// `2026-12-15T11:53:19.551Z` to milliseconds since 1970. `None` for any other shape.
+pub fn parse_iso_ms(t: &str) -> Option<i64> {
+    let b = t.as_bytes();
+    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' { return None; }
+    let n = |r: std::ops::Range<usize>| t.get(r)?.parse::<i64>().ok();
+    let (y, mo, d, h, mi, sec) = (n(0..4)?, n(5..7)?, n(8..10)?, n(11..13)?, n(14..16)?, n(17..19)?);
+    let ms = if b.get(19) == Some(&b'.') { t.get(20..23).and_then(|x| x.parse::<i64>().ok()).unwrap_or(0) } else { 0 };
+    // Days since 1970 from the civil date (Howard Hinnant's algorithm).
+    let (yy, m) = if mo <= 2 { (y - 1, mo + 9) } else { (y, mo - 3) };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * m + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    Some(((days * 24 + h) * 60 + mi) * 60_000 + sec * 1000 + ms)
+}
+
+/// Earlier messages from the CLI's transcript file. Keeps only user and assistant lines of the main
+/// thread; every other line type is skipped. At most the last `limit` items are returned.
+pub fn parse_transcript(raw: &str, limit: usize) -> Vec<HistoryItem> {
+    let mut out: Vec<HistoryItem> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for line in raw.lines() {
+        // Cheap test first: the file is mostly other line types.
+        if !(line.contains("\"user\"") || line.contains("\"assistant\"")) { continue; }
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        let ty = s(&v, "type").unwrap_or_default();
+        if (ty != "user" && ty != "assistant") || v.get("isSidechain").and_then(Value::as_bool) == Some(true) { continue; }
+        if let Some(id) = s(&v, "uuid") { if !seen.insert(id) { continue; } }
+        let at_ms = s(&v, "timestamp").as_deref().and_then(parse_iso_ms);
+        let content = v.pointer("/message/content").cloned().unwrap_or(Value::Null);
+        let blocks: Vec<Value> = match content {
+            Value::String(t) => vec![json!({"type": "text", "text": t})],
+            Value::Array(a) => a,
+            _ => continue,
+        };
+        for b in blocks {
+            let event = match (ty.as_str(), b.get("type").and_then(Value::as_str)) {
+                // Text the CLI injected for itself (reminders, command echoes) starts with `<`.
+                ("user", Some("text")) => match s(&b, "text") { Some(t) if !t.trim_start().starts_with('<') => AgentEvent::UserEcho { text: t, parent_tool_use_id: None }, _ => continue },
+                ("user", Some("tool_result")) => AgentEvent::ToolResult {
+                    tool_use_id: s(&b, "tool_use_id").unwrap_or_default(),
+                    content: b.get("content").cloned().unwrap_or(Value::Null),
+                    is_error: b.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+                    parent_tool_use_id: None,
+                },
+                ("assistant", Some("text")) => AgentEvent::AssistantText { text: s(&b, "text").unwrap_or_default(), parent_tool_use_id: None },
+                ("assistant", Some("thinking")) => AgentEvent::AssistantThinking { text: s(&b, "thinking").unwrap_or_default(), parent_tool_use_id: None },
+                ("assistant", Some("tool_use")) => AgentEvent::ToolCall {
+                    tool_use_id: s(&b, "id").unwrap_or_default(),
+                    name: s(&b, "name").unwrap_or_default(),
+                    input: b.get("input").cloned().unwrap_or(Value::Null),
+                    parent_tool_use_id: None,
+                },
+                _ => continue,
+            };
+            out.push(HistoryItem { at_ms, event });
+        }
+    }
+    let skip = out.len().saturating_sub(limit);
+    out.split_off(skip)
 }
 
 /// Looks for the `claude` binary: an explicit path, then PATH, then the usual install places.
@@ -188,6 +261,11 @@ pub fn parse_line(line: &str) -> Parsed {
             }
         }
         ("assistant", _) => {
+            // A signed-out CLI answers with an assistant message flagged `authentication_failed`.
+            if s(&v, "error").as_deref() == Some("authentication_failed") {
+                out.events.push(AgentEvent::SignedOut { message: "Claude Code is signed out. Run `claude` in a terminal and sign in, then reopen this entry.".into() });
+                return out;
+            }
             let blocks = v.pointer("/message/content").and_then(Value::as_array).cloned().unwrap_or_default();
             for b in blocks {
                 match b.get("type").and_then(Value::as_str) {
@@ -409,10 +487,16 @@ impl AgentAdapter for ClaudeAdapter {
         }
     }
 
+    fn history(&self, cwd: &Path, session_id: &str) -> Vec<HistoryItem> {
+        let Some(home) = std::env::var_os("HOME") else { return Vec::new() };
+        let file = Path::new(&home).join(".claude/projects").join(transcript_dir_name(cwd)).join(format!("{session_id}.jsonl"));
+        std::fs::read_to_string(file).map(|raw| parse_transcript(&raw, 500)).unwrap_or_default()
+    }
+
     async fn start(&self, opts: StartOptions, events: mpsc::UnboundedSender<AgentEvent>) -> Result<Box<dyn AgentSession>, AgentError> {
-        let bin = find_binary(opts.binary.as_deref()).ok_or(AgentError::Missing)?;
+        let bin = find_binary(opts.binary.as_deref()).ok_or(AgentError::Missing("Claude Code"))?;
         let mut cmd = Command::new(bin);
-        cmd.args(build_args(opts.mode.as_deref()))
+        cmd.args(build_args(opts.mode.as_deref(), opts.resume.as_deref()))
             .current_dir(&opts.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -460,7 +544,7 @@ mod tests {
 
     #[test]
     fn never_passes_print_flags() {
-        let args = build_args(None);
+        let args = build_args(None, None);
         assert!(!args.iter().any(|a| a == "-p" || a == "--print"), "RULE-1: no -p, no --print");
     }
 
@@ -513,6 +597,72 @@ mod tests {
         assert!(nested.1.is_some(), "the nested one names its parent task");
         let answers: Vec<_> = ev.iter().filter_map(|e| match e { AgentEvent::SubagentFinished { answer: Some(a), .. } => Some(a.as_str()), _ => None }).collect();
         assert!(answers.iter().any(|a| a.contains("f1.txt")), "{answers:?}");
+    }
+
+    #[test]
+    fn a_signed_out_cli_is_reported_not_shown_as_a_reply() {
+        let p = parse_line(r#"{"type":"assistant","error":"authentication_failed","message":{"content":[{"type":"text","text":"Not logged in"}]}}"#);
+        assert!(matches!(&p.events[..], [AgentEvent::SignedOut { message }] if message.contains("signed out")));
+    }
+
+    #[tokio::test]
+    async fn a_missing_binary_says_so_with_the_agent_name() {
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let opts = StartOptions { cwd: ".".into(), binary: Some("/definitely/not/here/claude".into()), mode: None, resume: None };
+        // An explicit path that does not exist falls back to PATH and the usual places; hide those too.
+        let saved = std::env::var_os("PATH");
+        unsafe { std::env::set_var("PATH", "/nonexistent"); }
+        let r = ClaudeAdapter.start(opts, tx).await;
+        if let Some(p) = saved { unsafe { std::env::set_var("PATH", p); } }
+        match r {
+            Err(e @ AgentError::Missing(_)) => assert_eq!(e.to_string(), "Claude Code not found. Install it, then reopen Halter."),
+            Err(other) => panic!("unexpected error: {other}"),
+            // `claude` was found in one of the fixed install places: nothing to assert on this machine.
+            Ok(_) => {}
+        }
+    }
+
+    #[test]
+    fn the_resume_flag_is_added_only_for_a_stored_session() {
+        assert!(!build_args(None, None).contains(&"--resume".to_string()));
+        let a = build_args(None, Some("abc"));
+        assert_eq!(a[a.len() - 2..], ["--resume", "abc"]);
+    }
+
+    #[test]
+    fn transcript_folder_names_follow_the_cli() {
+        // Checked against the CLI: / _ . all become -.
+        assert_eq!(transcript_dir_name(Path::new("/nonexistent/my_proj.v2")), "-nonexistent-my-proj-v2");
+    }
+
+    #[test]
+    fn iso_times_become_milliseconds() {
+        assert_eq!(parse_iso_ms("1970-01-01T00:00:01.500Z"), Some(1500));
+        assert_eq!(parse_iso_ms("2026-12-15T11:53:19.551Z"), Some(1797335599551));
+        assert_eq!(parse_iso_ms("yesterday"), None);
+    }
+
+    #[test]
+    fn the_transcript_sample_rebuilds_the_conversation() {
+        let raw = include_str!("../../../docs/spikes/resume-2026-12-15/transcript-sample.jsonl");
+        let items = parse_transcript(raw, 500);
+        let texts: Vec<String> = items.iter().filter_map(|i| match &i.event {
+            AgentEvent::UserEcho { text, .. } => Some(format!("user: {text}")),
+            AgentEvent::AssistantText { text, .. } => Some(format!("assistant: {text}")),
+            _ => None,
+        }).collect();
+        assert_eq!(texts.first().map(String::as_str), Some("user: Remember the word kiwi. Reply only: ok."));
+        assert!(texts.iter().any(|t| t == "assistant: You asked me to remember the word **kiwi**."));
+        assert!(items.iter().any(|i| matches!(i.event, AgentEvent::ToolCall { .. })));
+        assert!(items.iter().any(|i| matches!(i.event, AgentEvent::ToolResult { .. })));
+        assert!(items.iter().all(|i| i.at_ms.is_some()), "every kept line has a time");
+        assert_eq!(parse_transcript(raw, 2).len(), 2, "the limit keeps the latest items");
+    }
+
+    #[test]
+    fn a_damaged_or_foreign_transcript_gives_nothing_and_never_fails() {
+        assert!(parse_transcript("not json\n{\"type\":\"user\"", 10).is_empty());
+        assert!(parse_transcript("{\"type\":\"queue-operation\"}", 10).is_empty());
     }
 
     #[test]
