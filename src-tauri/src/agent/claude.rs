@@ -150,6 +150,8 @@ pub fn parse_line(line: &str) -> Parsed {
             tool_use_id: s(&v, "tool_use_id"),
             description: s(&v, "description"),
             subagent_type: s(&v, "subagent_type"),
+            parent_task_id: s(&v, "parent_task_id"),
+            spawn_depth: u(&v, "spawn_depth"),
         }),
         ("system", Some("task_progress")) => out.events.push(AgentEvent::SubagentProgress {
             task_id: s(&v, "task_id").unwrap_or_default(),
@@ -165,6 +167,10 @@ pub fn parse_line(line: &str) -> Parsed {
             task_id: s(&v, "task_id").unwrap_or_default(),
             status: s(&v, "status"),
             summary: s(&v, "summary"),
+            // The subagent's answer comes in the handback report, not in `summary`.
+            answer: v.pointer("/handback_report/text").and_then(Value::as_str).map(str::to_string),
+            total_tokens: v.pointer("/usage/total_tokens").and_then(Value::as_u64),
+            duration_ms: v.pointer("/usage/duration_ms").and_then(Value::as_u64),
         }),
         ("stream_event", _) => {
             let e = v.get("event").cloned().unwrap_or(Value::Null);
@@ -486,6 +492,22 @@ mod tests {
         assert_eq!(name(r#"{"type":"addRules","destination":"localSettings","rules":[{"toolName":"Bash","ruleContent":"rm x.txt"}]}"#), "Always allow `rm x.txt` in this project");
         assert_eq!(name(r#"{"type":"addDirectories","destination":"session","directories":["/a/b/proj"]}"#), "Allow access to proj for this session");
         assert_eq!(name(r#"{"type":"setMode","mode":"acceptEdits","destination":"session"}"#), "Allow edits for this session");
+    }
+
+    #[test]
+    fn nested_and_parallel_subagents_replay_from_the_spike_capture() {
+        let raw = include_str!("../../../docs/spikes/subagents-2026-12-15/capture.jsonl");
+        let ev = replay(raw);
+        let started: Vec<_> = ev.iter().filter_map(|e| match e {
+            AgentEvent::SubagentStarted { task_id, parent_task_id, spawn_depth, .. } => Some((task_id.clone(), parent_task_id.clone(), *spawn_depth)),
+            _ => None,
+        }).collect();
+        assert_eq!(started.len(), 4, "two parallel, one outer, one nested");
+        assert_eq!(started.iter().filter(|s| s.2 == Some(1) && s.1.is_none()).count(), 3);
+        let nested = started.iter().find(|s| s.2 == Some(2)).unwrap();
+        assert!(nested.1.is_some(), "the nested one names its parent task");
+        let answers: Vec<_> = ev.iter().filter_map(|e| match e { AgentEvent::SubagentFinished { answer: Some(a), .. } => Some(a.as_str()), _ => None }).collect();
+        assert!(answers.iter().any(|a| a.contains("f1.txt")), "{answers:?}");
     }
 
     #[test]

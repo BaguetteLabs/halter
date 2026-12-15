@@ -76,3 +76,13 @@ footer { position: relative; }
 .copy-set { position: absolute; top: 0; right: 0; display: flex; gap: 4px; opacity: 0; transition: opacity .12s; }
 .copy-set .copy { position: static; opacity: 1; }
 .entry:hover > .copy-set { opacity: 1; }
+.subagent { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; cursor: pointer; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 13px; }
+.subagent .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: #8b949e; }
+.subagent.running .dot { background: #3fb950; animation: pulse 1.4s ease-in-out infinite; }
+.subagent.completed .dot { background: #8b949e; }
+.subagent.failed .dot { background: #f85149; }
+.sub-kind { margin-left: 8px; opacity: .55; }
+.sub-meta { margin-left: 10px; opacity: .6; }
+.sub-answer { margin-top: 6px; white-space: pre-wrap; opacity: .9; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .subagent.running .dot { animation: none; } }

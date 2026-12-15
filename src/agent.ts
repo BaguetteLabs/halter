@@ -20,9 +20,9 @@ export type AgentEvent =
   | { kind: "turn_result"; is_error: boolean; stop_reason: string | null; cost_usd: number | null }
   | { kind: "compact_boundary"; trigger: string | null; pre_tokens: number | null; post_tokens: number | null }
   | { kind: "conversation_reset" }
-  | { kind: "subagent_started"; task_id: string; tool_use_id: string | null; description: string | null; subagent_type: string | null }
+  | { kind: "subagent_started"; task_id: string; tool_use_id: string | null; description: string | null; subagent_type: string | null; parent_task_id: string | null; spawn_depth: number | null }
   | { kind: "subagent_progress"; task_id: string; description: string | null; status: string | null }
-  | { kind: "subagent_finished"; task_id: string; status: string | null; summary: string | null }
+  | { kind: "subagent_finished"; task_id: string; status: string | null; summary: string | null; answer: string | null; total_tokens: number | null; duration_ms: number | null }
   | { kind: "rate_limit"; windows: LimitWindow[] }
   | { kind: "usage_report"; windows: LimitWindow[] }
   | { kind: "context_report"; used_tokens: number; max_tokens: number }

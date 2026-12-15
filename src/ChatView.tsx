@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PermissionDecision } from "./agent";
-import { clock, elapsed, type Chat, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
+import { clock, elapsed, subagentElapsed, type Chat, type SubagentLine, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
 import { tail, toolView } from "./tools";
 import { Markdown } from "./markdown";
 import { CopyButton } from "./CopyButton";
@@ -88,6 +88,22 @@ function Thinking({ line, mode, now }: { line: ThinkingLine; mode: ThinkingMode;
 }
 
 
+function Subagent({ line, now }: { line: SubagentLine; now: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`subagent ${line.status}`} style={{ marginLeft: (line.depth - 1) * 18 }} onClick={() => setOpen(!open)}>
+      <span className="dot" aria-label={line.status} />
+      <b>{line.description}</b>
+      {line.kind && <span className="sub-kind">{line.kind}</span>}
+      <span className="sub-meta">
+        {line.status === "running" ? (line.last ?? "starting…") : line.status === "completed" ? "done" : line.status}
+        {" · "}{subagentElapsed(line, now)}{line.tokens ? ` · ${line.tokens.toLocaleString()} tokens` : ""}
+      </span>
+      {open && <div className="sub-answer">{line.answer ?? (line.status === "running" ? "Still working." : "No answer text.")}</div>}
+    </div>
+  );
+}
+
 export interface ChatViewProps {
   chat: Chat;
   projectName: string;
@@ -124,6 +140,7 @@ export function ChatView({ chat, projectName, live, draft, onDraft, onSend, onAn
           const time = <time className="at">{clock(l.at)}</time>;
           if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} onAnswer={(d, ok) => onAnswer(l, d, ok)} /></div>;
           if (l.role === "thinking") return mode === "hidden" ? null : <div key={l.id} className="entry">{time}<Thinking line={l} mode={mode} now={now} /></div>;
+          if (l.role === "subagent") return <div key={l.id} className="entry">{time}<Subagent line={l} now={now} /></div>;
           if (l.role === "divider") return <div key={l.id} className="divider"><span>{l.label} · {clock(l.at)}</span></div>;
           return <div key={l.id} data-line={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}{l.role !== "note" && <CopyMessage line={l} />}</div>;
         })}

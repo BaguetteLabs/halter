@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AgentEvent } from "./agent";
-import { applyEvent, elapsed, emptyChat, userSent, type Chat } from "./chat";
+import { applyEvent, elapsed, emptyChat, subagentElapsed, userSent, type Chat, type SubagentLine } from "./chat";
 
-const texts = (c: Chat) => c.lines.map((l) => (l.role === "tool" ? `[${l.name}]` : l.role === "thinking" ? "[thinking]" : l.role === "divider" ? l.label : l.text));
+const texts = (c: Chat) => c.lines.map((l) => (l.role === "tool" ? `[${l.name}]` : l.role === "thinking" ? "[thinking]" : l.role === "divider" ? l.label : l.role === "subagent" ? `[subagent ${l.taskId}]` : l.text));
 const run = (events: AgentEvent[]) => events.reduce(applyEvent, userSent(emptyChat(), "hi"));
 
 describe("chat", () => {
@@ -244,5 +244,30 @@ describe("commands before the first message", () => {
     let c = applyEvent(emptyChat(), { kind: "commands_changed", commands: list });
     c = applyEvent(c, { kind: "session_started", session_id: "s", model: null, permission_mode: null, cwd: null, version: null, commands: [] });
     expect(c.commands).toEqual(list);
+  });
+});
+
+describe("subagent rows (story 6.1)", () => {
+  const started = (task_id: string, over: Partial<{ parent_task_id: string; spawn_depth: number }> = {}): AgentEvent => ({
+    kind: "subagent_started", task_id, tool_use_id: `tu-${task_id}`, description: `job ${task_id}`, subagent_type: "Explore",
+    parent_task_id: over.parent_task_id ?? null, spawn_depth: over.spawn_depth ?? 1,
+  });
+
+  it("shows one row per subagent with a running dot, then the answer", () => {
+    let c = applyEvent(emptyChat(), started("a"), 1000);
+    c = applyEvent(c, { kind: "subagent_progress", task_id: "a", description: "Running ls", status: null }, 2000);
+    const row = () => c.lines[0] as SubagentLine;
+    expect([c.lines.length, row().status, row().last]).toEqual([1, "running", "Running ls"]);
+    c = applyEvent(c, { kind: "subagent_finished", task_id: "a", status: "completed", summary: null, answer: "f1.txt", total_tokens: 99, duration_ms: 5 }, 7000);
+    expect([row().status, row().answer, row().tokens, subagentElapsed(row(), 9999)]).toEqual(["completed", "f1.txt", 99, "6s"]);
+  });
+
+  it("keeps parallel subagents apart and indents a nested one", () => {
+    let c = [started("a"), started("b"), started("n", { parent_task_id: "a", spawn_depth: 2 })].reduce((x, e) => applyEvent(x, e, 1), emptyChat());
+    c = applyEvent(c, { kind: "subagent_finished", task_id: "b", status: "completed", summary: null, answer: "B", total_tokens: null, duration_ms: null }, 2);
+    const rows = c.lines as SubagentLine[];
+    expect(rows.map((r) => [r.taskId, r.status, r.depth])).toEqual([["a", "running", 1], ["b", "completed", 1], ["n", "running", 2]]);
+    c = applyEvent(c, started("a"), 3); // a repeated start does not add a row
+    expect(c.lines).toHaveLength(3);
   });
 });

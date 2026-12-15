@@ -9,7 +9,12 @@ export type Permission = { requestId: string; suggestions: PermissionSuggestion[
 export type ToolLine = Base & { role: "tool"; toolUseId: string; name: string; input: unknown; result: { text: string; isError: boolean } | null; permission: Permission | null };
 export type ThinkingLine = Base & { role: "thinking"; text: string; tokens: number; doneAt: number | null };
 export type DividerLine = Base & { role: "divider"; label: string };
-export type Line = TextLine | ToolLine | ThinkingLine | DividerLine;
+export type SubagentLine = Base & {
+  role: "subagent"; taskId: string; toolUseId: string | null; parentTaskId: string | null; depth: number;
+  description: string; kind: string | null; status: "running" | "completed" | "failed" | "stopped";
+  last: string | null; answer: string | null; tokens: number | null; doneAt: number | null;
+};
+export type Line = TextLine | ToolLine | ThinkingLine | DividerLine | SubagentLine;
 type NewLine<T = Line> = T extends Line ? Omit<T, "id" | "at"> : never;
 export type ThinkingMode = "hidden" | "timer" | "expanded";
 export interface Chat { lines: Line[]; busy: boolean; running: boolean; nextId: number; commands: CommandInfo[] }
@@ -37,6 +42,13 @@ function openThinking(chat: Chat, at: number): { chat: Chat; last: ThinkingLine 
   const next = add(chat, { role: "thinking", text: "", tokens: 0, doneAt: null }, at);
   return { chat: next, last: next.lines[next.lines.length - 1] as ThinkingLine };
 }
+
+function mapSubagent(chat: Chat, taskId: string, f: (l: SubagentLine) => SubagentLine): Chat {
+  return { ...chat, lines: chat.lines.map((l) => (l.role === "subagent" && l.taskId === taskId ? f(l) : l)) };
+}
+
+const subagentStatus = (s: string | null): SubagentLine["status"] =>
+  s === "failed" || s === "error" ? "failed" : s === "stopped" || s === "killed" || s === "cancelled" ? "stopped" : "completed";
 
 function updateLast(chat: Chat, line: Line): Chat {
   return { ...chat, lines: [...chat.lines.slice(0, -1), line] };
@@ -87,6 +99,18 @@ export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
           l.role === "tool" && l.toolUseId === e.tool_use_id ? { ...l, result: { text: resultText(e.content), isError: e.is_error } } : l,
         ),
       };
+    case "subagent_started":
+      if (chat.lines.some((l) => l.role === "subagent" && l.taskId === e.task_id)) return chat;
+      return add(closeThinking(chat, now), {
+        role: "subagent", taskId: e.task_id, toolUseId: e.tool_use_id, parentTaskId: e.parent_task_id, depth: e.spawn_depth ?? 1,
+        description: e.description ?? "Subagent", kind: e.subagent_type, status: "running", last: null, answer: null, tokens: null, doneAt: null,
+      }, now);
+    case "subagent_progress":
+      return mapSubagent(chat, e.task_id, (l) => ({ ...l, last: e.description ?? l.last }));
+    case "subagent_finished":
+      return mapSubagent(chat, e.task_id, (l) => ({
+        ...l, status: subagentStatus(e.status), answer: e.answer ?? l.answer, tokens: e.total_tokens ?? l.tokens, doneAt: now,
+      }));
     case "compact_boundary":
       return add(closeThinking(chat, now), { role: "divider", label: "Conversation compacted" }, now);
     case "conversation_reset":
@@ -107,6 +131,12 @@ export function applyEvent(chat: Chat, e: AgentEvent, now = Date.now()): Chat {
     default:
       return chat;
   }
+}
+
+/** How long a subagent ran or has been running. */
+export function subagentElapsed(l: SubagentLine, now: number): string {
+  const s = Math.max(0, Math.round(((l.doneAt ?? now) - l.at) / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
 export const clock = (at: number): string =>
