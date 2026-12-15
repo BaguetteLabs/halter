@@ -178,3 +178,29 @@ describe("clean copy (story 1.11)", () => {
     expect(cleanProse("a\n\n\n\n  b")).toBe("a\n\nb");
   });
 });
+
+import { keyAction, rowsFor } from "./composer";
+
+describe("composer keys (story 2.1)", () => {
+  const key = (o: Partial<{ key: string; shiftKey: boolean; isComposing: boolean; metaKey: boolean }>) => ({ key: "Enter", shiftKey: false, isComposing: false, ...o });
+
+  it("Return sends and Shift+Return adds a newline", () => {
+    expect(keyAction(key({}), "return")).toBe("send");
+    expect(keyAction(key({ shiftKey: true }), "return")).toBe("newline");
+  });
+
+  it("with cmd_return, ⌘Return sends and Return adds a newline", () => {
+    expect(keyAction(key({}), "cmd_return")).toBe("newline");
+    expect(keyAction(key({ shiftKey: true }), "cmd_return")).toBe("newline");
+    expect(keyAction(key({ metaKey: true }), "cmd_return")).toBe("send");
+  });
+
+  it("never sends while an input method is composing, and ignores other keys", () => {
+    expect(keyAction(key({ isComposing: true }), "return")).toBe("none");
+    expect(keyAction(key({ key: "a" }), "return")).toBe("none");
+  });
+
+  it("grows with the text up to a limit", () => {
+    expect([rowsFor(""), rowsFor("a\nb\nc\nd"), rowsFor("x\n".repeat(30))]).toEqual([2, 4, 10]);
+  });
+});

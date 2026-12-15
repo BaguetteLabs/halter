@@ -8,6 +8,7 @@ import { tail, toolView } from "./tools";
 import { Markdown } from "./markdown";
 import { CopyButton } from "./CopyButton";
 import { renderedText, selectionText } from "./copy";
+import { keyAction, rowsFor, type SendKey } from "./composer";
 
 // Copies the message as shown: agent text from the rendered block, user text as typed.
 function CopyMessage({ line }: { line: { id: number; role: string; text?: string } }) {
@@ -90,6 +91,7 @@ export default function App() {
   const [draft, setDraft] = useState("");
   const entryRef = useRef<string | null>(null);
   const [mode, setMode] = useState<ThinkingMode>("timer");
+  const [sendKey, setSendKey] = useState<SendKey>("return");
   const [now, setNow] = useState(Date.now());
   const { lines, busy } = chat;
 
@@ -107,9 +109,12 @@ export default function App() {
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    const read = (v: { settings: { thinking: string } }) => setMode(v.settings.thinking as ThinkingMode);
-    void invoke<{ settings: { thinking: string } }>("settings_get").then(read);
-    const un = listen<{ settings: { thinking: string } }>("settings_changed", ({ payload }) => read(payload));
+    const read = (v: { settings: { thinking: string; send_key: string } }) => {
+      setMode(v.settings.thinking as ThinkingMode);
+      setSendKey(v.settings.send_key === "cmd_return" ? "cmd_return" : "return");
+    };
+    void invoke<{ settings: { thinking: string; send_key: string } }>("settings_get").then(read);
+    const un = listen<{ settings: { thinking: string; send_key: string } }>("settings_changed", ({ payload }) => read(payload));
     return () => { clearInterval(tick); void un.then((f) => f()); };
   }, []);
 
@@ -193,8 +198,14 @@ export default function App() {
           placeholder={entry ? "Message Claude Code" : "Choose a folder first"}
           disabled={!entry}
           onChange={(e) => setDraft(e.target.value)}
+          rows={rowsFor(draft)}
+          spellCheck
+          autoCorrect="on"
+          autoCapitalize="sentences"
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); }
+            const act = keyAction({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, metaKey: e.metaKey }, sendKey);
+            if (act === "send") { e.preventDefault(); void send(); }
+            // "newline" is the browser's own behavior, so the cursor and undo stay native.
           }}
         />
         <button onClick={() => void send()} disabled={!entry || busy || !draft.trim()}>Send</button>

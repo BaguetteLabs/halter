@@ -51,3 +51,4 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; }
 .code { position: relative; }
 .code > .copy { top: 6px; right: 6px; }
 .code pre { margin: 0 0 10px; }
+textarea { max-height: 14em; overflow-y: auto; }
