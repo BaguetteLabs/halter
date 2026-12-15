@@ -182,6 +182,12 @@ fn term_start(app: AppHandle, terms: State<'_, Terminals>, entry_id: String, cwd
     Ok(String::new())
 }
 
+/// Whether a program runs in the terminal and whether the shell has ended.
+#[tauri::command]
+fn term_status(terms: State<'_, Terminals>, entry_id: String) -> Option<terminal::TermStatus> {
+    terms.0.lock().unwrap().get(&entry_id).map(|t| t.status())
+}
+
 #[tauri::command]
 fn term_write(terms: State<'_, Terminals>, entry_id: String, data: String) {
     if let Some(t) = terms.0.lock().unwrap().get(&entry_id) { let _ = t.write(data.as_bytes()); }
@@ -281,7 +287,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, term_start, term_write, term_resize, term_stop, project_files, project_logo, project_customize, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

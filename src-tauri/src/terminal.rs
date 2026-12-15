@@ -25,7 +25,20 @@ impl Scrollback {
     pub fn bytes(&self) -> &[u8] { &self.buf }
 }
 
+/// What the sidebar dot needs (story 4.3).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct TermStatus {
+    /// A program other than the shell holds the terminal, for example `sleep` or `vim`.
+    pub busy: bool,
+    /// True once the shell has ended.
+    pub exited: bool,
+    /// The shell's exit code, when it gave one.
+    pub exit_code: Option<u32>,
+}
+
 pub struct Terminal {
+    shell_pid: Option<u32>,
+    exit: Arc<Mutex<Option<Option<u32>>>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
     writer: Mutex<Box<dyn Write + Send>>,
     child: Arc<Mutex<Box<dyn portable_pty::Child + Send + Sync>>>,
@@ -60,6 +73,9 @@ impl Terminal {
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let shell_pid = child.process_id();
+        let exit = Arc::new(Mutex::new(None));
+        let exit_r = exit.clone();
         let child = Arc::new(Mutex::new(child));
         let scrollback = Arc::new(Mutex::new(Scrollback::new(SCROLLBACK_BYTES)));
         let (child_r, scroll_r) = (child.clone(), scrollback.clone());
@@ -75,9 +91,10 @@ impl Terminal {
                 }
             }
             let code = child_r.lock().unwrap().wait().ok().map(|s| s.exit_code());
+            *exit_r.lock().unwrap() = Some(code);
             on_exit(code);
         });
-        Ok(Terminal { master: Mutex::new(pair.master), writer: Mutex::new(writer), child, scrollback })
+        Ok(Terminal { shell_pid, exit, master: Mutex::new(pair.master), writer: Mutex::new(writer), child, scrollback })
     }
 
     pub fn write(&self, data: &[u8]) -> std::io::Result<()> {
@@ -88,6 +105,17 @@ impl Terminal {
 
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
         self.master.lock().unwrap().resize(PtySize { cols, rows, pixel_width: 0, pixel_height: 0 }).map_err(|e| e.to_string())
+    }
+
+    pub fn status(&self) -> TermStatus {
+        let exited = *self.exit.lock().unwrap();
+        // The terminal's foreground process group is the shell's own while the shell waits at its prompt.
+        let busy = exited.is_none()
+            && match (self.master.lock().unwrap().process_group_leader(), self.shell_pid) {
+                (Some(fg), Some(shell)) => fg != shell as i32,
+                _ => false,
+            };
+        TermStatus { busy, exited: exited.is_some(), exit_code: exited.flatten() }
     }
 
     pub fn replay(&self) -> Vec<u8> { self.scrollback.lock().unwrap().bytes().to_vec() }
@@ -145,6 +173,22 @@ mod tests {
         t.write(b"abc\n").unwrap();
         erx.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(String::from_utf8_lossy(&t.replay()).contains("got:abc"));
+    }
+
+    #[test]
+    fn it_tells_a_running_program_from_a_shell_at_its_prompt_and_reports_the_exit() {
+        let (etx, erx) = mpsc::channel();
+        let t = Terminal::spawn("/bin/sh", &[], &std::env::temp_dir(), (80, 24), |_| {}, move |c| { let _ = etx.send(c); }).unwrap();
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!(t.status(), TermStatus { busy: false, exited: false, exit_code: None }, "at the prompt");
+        t.write(b"sleep 2\n").unwrap();
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(t.status().busy, "sleep holds the terminal");
+        std::thread::sleep(Duration::from_millis(2200));
+        assert!(!t.status().busy, "back at the prompt");
+        t.write(b"exit 7\n").unwrap();
+        erx.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(t.status(), TermStatus { busy: false, exited: true, exit_code: Some(7) });
     }
 
     #[test]

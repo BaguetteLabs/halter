@@ -12,6 +12,9 @@ import { fromBase64 } from "./base64";
 export function TerminalView({ entryId, cwd, onExit }: { entryId: string; cwd: string; onExit?: (code: number | null) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [exit, setExit] = useState<number | null | undefined>(undefined);
+  const exitRef = useRef<number | null | undefined>(undefined);
+  exitRef.current = exit;
+  const restart = () => void invoke("term_stop", { entryId }).then(() => setExit(undefined)).then(() => window.dispatchEvent(new CustomEvent("halter-term-restart", { detail: entryId })));
 
   useEffect(() => {
     if (!host.current) return;
@@ -45,7 +48,16 @@ export function TerminalView({ entryId, cwd, onExit }: { entryId: string; cwd: s
       if (alive && replay) term.write(fromBase64(replay));
     }).catch((err) => term.write(`\r\n${(err as { message?: string }).message ?? String(err)}\r\n`));
 
-    const data = term.onData((d) => void invoke("term_write", { entryId, data: d }));
+    // A shell that ended while this view was closed still shows its exit line.
+    void invoke<{ exited: boolean; exit_code: number | null } | null>("term_status", { entryId }).then((s) => {
+      if (alive && s?.exited) setExit(s.exit_code);
+    }).catch(() => {});
+
+    const data = term.onData((d) => {
+      // After the shell ended, Return starts a new one.
+      if (d === "\r" && exitRef.current !== undefined) { restart(); return; }
+      void invoke("term_write", { entryId, data: d });
+    });
     const ro = new ResizeObserver(() => {
       fit.fit();
       void invoke("term_resize", { entryId, cols: term.cols, rows: term.rows });
@@ -67,7 +79,7 @@ export function TerminalView({ entryId, cwd, onExit }: { entryId: string; cwd: s
       {exit !== undefined && (
         <div className="ended">
           <span>Process exited{exit === null ? "" : ` (code ${exit})`}.</span>
-          <button className="primary" onClick={() => { void invoke("term_stop", { entryId }).then(() => setExit(undefined)).then(() => window.dispatchEvent(new CustomEvent("halter-term-restart", { detail: entryId }))); }}>Restart</button>
+          <button className="primary" onClick={restart}>Restart (Return)</button>
         </div>
       )}
     </div>

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AgentEvent, CommandError, EntryEvent, PermissionDecision, SessionOption } from "./agent";
-import { applyEvent, applyHistory, emptyChat, entryState, permissionAnswered, userSent, withNote, type Chat, type ThinkingMode, type ToolLine } from "./chat";
+import { applyEvent, applyHistory, emptyChat, entryState, type EntryState, permissionAnswered, userSent, withNote, type Chat, type ThinkingMode, type ToolLine } from "./chat";
 import { ChatView } from "./ChatView";
 import { Sidebar } from "./Sidebar";
 import { findEntry, type Project } from "./projects";
@@ -39,6 +39,7 @@ export default function App() {
   const [theme, setTheme] = useState("auto");
   const [cfg, setCfg] = useState<Record<string, string>>({});
   const [termRun, setTermRun] = useState(0);
+  const [termStates, setTermStates] = useState<Record<string, EntryState>>({});
   const [customizing, setCustomizing] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -49,6 +50,24 @@ export default function App() {
   const [windows, setWindows] = useState<LimitWindow[]>([]);
 
   const update = (id: string, f: (c: Chat) => Chat) => setChats((m) => ({ ...m, [id]: f(m[id] ?? emptyChat()) }));
+
+  // A dot for each terminal: running while a program holds it, idle at the prompt, off once it ended.
+  useEffect(() => {
+    const ids = projects.flatMap((p) => p.entries).filter((e) => e.kind === "terminal").map((e) => e.id);
+    if (ids.length === 0) return;
+    let on = true;
+    const poll = async () => {
+      const next: Record<string, EntryState> = {};
+      for (const id of ids) {
+        const s = await invoke<{ busy: boolean; exited: boolean } | null>("term_status", { entryId: id }).catch(() => null);
+        next[id] = !s || s.exited ? "off" : s.busy ? "running" : "idle";
+      }
+      if (on) setTermStates(next);
+    };
+    void poll();
+    const t = setInterval(() => void poll(), 1500);
+    return () => { on = false; clearInterval(t); };
+  }, [projects]);
 
   // A finished terminal restarts with a fresh shell when its Restart button is pressed.
   useEffect(() => {
@@ -274,7 +293,7 @@ export default function App() {
     return () => { on = false; clearInterval(t); };
   }, [path, turns]);
 
-  const states = Object.fromEntries(projects.flatMap((p) => p.entries).map((e) => [e.id, entryState(chats[e.id], live.current.has(e.id))]));
+  const states: Record<string, EntryState> = Object.fromEntries(projects.flatMap((p) => p.entries).map((e) => [e.id, e.kind === "terminal" ? termStates[e.id] ?? "off" : entryState(chats[e.id], live.current.has(e.id))]));
   panesRef.current = panes;
   const current = findEntry(projects, selected);
   const agentName = agents[current?.entry.agent_kind ?? ""] ?? "The agent";
