@@ -331,3 +331,23 @@ describe("resume and history (story 1.10)", () => {
     expect(texts(c)).toEqual(["Claude Code is signed out."]);
   });
 });
+
+import { entryState, strongest } from "./chat";
+
+describe("status dots (story 3.3)", () => {
+  const ask: AgentEvent = { kind: "permission_request", request_id: "r", tool_name: "Write", input: {}, description: null, suggestions: [], tool_use_id: "t" };
+
+  it("is idle, running or waiting, and off when no session runs", () => {
+    expect(entryState(undefined, false)).toBe("off");
+    expect(entryState(emptyChat(), true)).toBe("idle");
+    expect(entryState(userSent(emptyChat(), "go"), true)).toBe("running");
+    expect(entryState(applyEvent(userSent(emptyChat(), "go"), ask), true)).toBe("waiting");
+    expect(entryState(applyEvent(emptyChat(), { kind: "agent_exited", code: 0 }), true)).toBe("off");
+  });
+
+  it("shows a waiting entry on its project row even when other entries are idle", () => {
+    expect(strongest(["idle", "waiting", "running"])).toBe("waiting");
+    expect(strongest(["off", "idle"])).toBe("idle");
+    expect(strongest([])).toBe("off");
+  });
+});

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AgentEvent, CommandError, EntryEvent, PermissionDecision } from "./agent";
-import { applyEvent, applyHistory, emptyChat, permissionAnswered, userSent, withNote, type Chat, type ThinkingMode, type ToolLine } from "./chat";
+import { applyEvent, applyHistory, emptyChat, entryState, permissionAnswered, userSent, withNote, type Chat, type ThinkingMode, type ToolLine } from "./chat";
 import { ChatView } from "./ChatView";
 import { Sidebar } from "./Sidebar";
 import { findEntry, type Project } from "./projects";
@@ -185,13 +185,14 @@ export default function App() {
     return () => { on = false; clearInterval(t); };
   }, [path, turns]);
 
+  const states = Object.fromEntries(projects.flatMap((p) => p.entries).map((e) => [e.id, entryState(chats[e.id], live.current.has(e.id))]));
   const current = findEntry(projects, selected);
   const chat = (selected && chats[selected]) || emptyChat();
   const isLive = !!selected && live.current.has(selected) && chat.running;
 
   return (
     <main className="app">
-      <Sidebar projects={projects} selected={selected} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id) => void addAgent(id)} onRemoveEntry={(id) => void removeEntry(id)} />
+      <Sidebar projects={projects} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id) => void addAgent(id)} onRemoveEntry={(id) => void removeEntry(id)} />
       <div className="main">
         {current && current.entry.kind === "agent" ? (
           <>

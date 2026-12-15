@@ -177,3 +177,15 @@ export function applyHistory(chat: Chat, items: { at_ms: number | null; event: A
   }
   return items.length ? add(closeThinking(c, now), { role: "divider", label: "Earlier messages above" }, now) : c;
 }
+
+export type EntryState = "off" | "idle" | "running" | "waiting";
+
+/** What an entry's dot shows: waiting for the user beats running, which beats idle. */
+export function entryState(chat: Chat | undefined, live: boolean): EntryState {
+  if (!chat || !live || !chat.running) return "off";
+  if (waitingForApproval(chat)) return "waiting";
+  return chat.busy ? "running" : "idle";
+}
+
+export const strongest = (states: EntryState[]): EntryState =>
+  (["waiting", "running", "idle", "off"] as EntryState[]).find((s) => states.includes(s)) ?? "off";

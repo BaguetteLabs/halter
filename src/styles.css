@@ -99,3 +99,11 @@ footer { position: relative; }
 .row-actions { display: flex; gap: 2px; }
 .project-row:hover .remove, .side-entry:hover .remove { opacity: 1; }
 .side-entry { display: flex; justify-content: space-between; align-items: center; }
+.sdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; flex: none; }
+.sdot.off { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 35%, transparent); }
+.sdot.idle { background: #8b949e; }
+.sdot.running { background: #3fb950; }
+.sdot.waiting { background: #d29922; animation: pulse 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .sdot.waiting { animation: none; background: transparent; box-shadow: inset 0 0 0 2px #d29922; }
+}
