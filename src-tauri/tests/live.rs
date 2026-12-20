@@ -271,3 +271,27 @@ async fn an_answer_to_the_question_tool_reaches_the_agent() {
     }).await.expect("reply within 120 s");
     assert!(text.to_lowercase().contains("blue"), "reply: {text:?}");
 }
+
+#[tokio::test]
+#[ignore]
+async fn a_reasoning_prompt_produces_thinking_events() {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let session = ClaudeAdapter
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: Some("default".into()), resume: None, env: vec![] }, tx)
+        .await
+        .expect("claude should start");
+    session.send("Five people (A to E) sit in a row. A is not next to B. C sits somewhere left of D. E is at one of the two ends. B sits exactly two seats from C. How many valid seating orders exist? Enumerate them carefully, then verify the count by a second method.").await.unwrap();
+    let (mut thinking, mut progress) = (0, 0);
+    tokio::time::timeout(Duration::from_secs(120), async {
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                AgentEvent::AssistantThinking { .. } => thinking += 1,
+                AgentEvent::ThinkingProgress { .. } => progress += 1,
+                AgentEvent::TurnResult { .. } => break,
+                _ => {}
+            }
+        }
+    }).await.expect("reply within 120 s");
+    eprintln!("thinking events: {thinking}, progress events: {progress}");
+    assert!(thinking + progress > 0, "no thinking event at all");
+}

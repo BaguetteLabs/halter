@@ -192,9 +192,20 @@ pub fn lines_before(root: &Path, rel: &str, offset: u64) -> Result<u64, String> 
     Ok(n)
 }
 
+const PROGRAM_EXTENSIONS: &[&str] = &["app", "command", "tool", "sh", "zsh", "bash", "pkg", "dmg", "scpt", "workflow", "terminal", "jar", "action", "osax", "prefpane", "webloc"];
+
+/// A file the system would run when opened: it has an execute bit, or a program-like extension.
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).unwrap_or_default();
+    if PROGRAM_EXTENSIONS.contains(&ext.as_str()) { return true; }
+    std::fs::metadata(path).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+}
+
 /// Opens a project file with the user's editor (an app name), or the system default when none is set.
 pub fn open_with(root: &Path, rel: &str, editor: &str) -> Result<(), String> {
     let path = safe_join(root, rel)?;
+    if is_executable(&path) { return Err("This file is a program or a script. Halter does not open those from the viewer.".into()); }
     let mut cmd = std::process::Command::new("open");
     if !editor.trim().is_empty() { cmd.arg("-a").arg(editor.trim()); }
     let out = cmd.arg(&path).output().map_err(|e| e.to_string())?;
@@ -213,6 +224,21 @@ mod tests {
             std::fs::write(p, "x").unwrap();
         }
         t
+    }
+
+    #[test]
+    fn programs_and_scripts_are_not_opened_from_the_viewer() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("run.command"), "echo hi").unwrap();
+        std::fs::write(t.path().join("tool"), "x").unwrap();
+        std::fs::set_permissions(t.path().join("tool"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir(t.path().join("Thing.app")).unwrap();
+        std::fs::write(t.path().join("notes.txt"), "x").unwrap();
+        for f in ["run.command", "tool", "Thing.app"] {
+            assert!(open_with(t.path(), f, "").unwrap_err().contains("program or a script"), "{f}");
+        }
+        assert!(!is_executable(&t.path().join("notes.txt")));
     }
 
     #[test]
