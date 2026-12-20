@@ -379,6 +379,19 @@ mod tests {
     }
 
     #[test]
+    fn the_editor_setting_takes_an_app_name_or_nothing() {
+        let t = std::env::temp_dir().join(format!("halter-editor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::fs::create_dir_all(&t).unwrap();
+        let none = t.join("nocloud");
+        set_key_with(&t, &none, "editor", "Visual Studio Code").unwrap();
+        assert_eq!(load_with(&t, &none).unwrap().0.editor, "Visual Studio Code");
+        set_key_with(&t, &none, "editor", "").unwrap();
+        assert_eq!(load_with(&t, &none).unwrap().0.editor, "");
+        assert!(set_key_with(&t, &none, "editor", "bad\nname").is_err());
+    }
+
+    #[test]
     fn a_change_on_one_mac_is_applied_on_the_other() {
         let t = std::env::temp_dir().join(format!("halter-two-macs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&t);

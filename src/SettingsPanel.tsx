@@ -40,6 +40,12 @@ export function SettingsPanel({ values, onChange, onClose, error }: {
           </label>
         ))}
         <label className="field">
+          <span>Editor for "Open in editor"</span>
+          <input className="text-setting" defaultValue={values.editor ?? ""} placeholder="System default (or e.g. Visual Studio Code, Cursor)" spellCheck={false}
+            onBlur={(e) => { if (e.target.value !== (values.editor ?? "")) onChange("editor", e.target.value); }}
+            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+        </label>
+        <label className="field">
           <span>Sync settings with iCloud</span>
           <input type="checkbox" checked={!!sync?.enabled} disabled={!sync || (!sync.available && !sync.enabled)} onChange={(e) => void toggle(e.target.checked)} />
         </label>

@@ -199,7 +199,7 @@ export default function App() {
     const read = (v: Settings) => {
       setGlobal(v.settings);
       setSettingsNotices(v.notices ?? []);
-      setCfg(Object.fromEntries(["theme", "density", "chat_width", "subagent_panes", "thinking", "send_key"].map((k) => [k, String(v.settings[k] ?? "")])));
+      setCfg(Object.fromEntries(["theme", "density", "chat_width", "subagent_panes", "thinking", "send_key", "editor"].map((k) => [k, String(v.settings[k] ?? "")])));
       setSendKey(v.settings.send_key === "cmd_return" ? "cmd_return" : "return");
     };
     void invoke<Settings>("settings_get").then(read);

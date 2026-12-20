@@ -266,4 +266,18 @@ mod tests {
         assert!(load(t.path()).is_empty());
         assert_eq!(std::fs::read_to_string(t.path().join("projects.json")).unwrap(), "{ not json");
     }
+
+    #[test]
+    fn an_entry_can_be_renamed_and_the_name_cleared() {
+        let t = tempfile::tempdir().unwrap();
+        let list = add(t.path(), "/tmp/x").unwrap();
+        let id = list[0].entries[0].id.clone();
+        let list = rename_entry(t.path(), &id, "  Backend  ").unwrap();
+        assert_eq!(list[0].entries[0].name.as_deref(), Some("Backend"));
+        assert_eq!(load(t.path())[0].entries[0].name.as_deref(), Some("Backend"));
+        let list = rename_entry(t.path(), &id, "").unwrap();
+        assert_eq!(list[0].entries[0].name, None);
+        assert!(rename_entry(t.path(), &id, &"x".repeat(41)).is_err());
+        assert!(rename_entry(t.path(), "nope", "a").is_err());
+    }
 }

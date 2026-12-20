@@ -285,3 +285,12 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 
 /* xterm paints its scroll area black; keep it the theme color so a resize leaves no black bar. */
 .term .xterm, .term .xterm-viewport, .term .xterm-screen { background-color: var(--bg) !important; }
+
+.change-dot { position: relative; }
+.change-dot:hover::after { content: attr(data-tip); position: absolute; left: 14px; top: -6px; white-space: nowrap; z-index: 40; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.3); pointer-events: none; }
+.big-chunk { display: flex; }
+.big-chunk .gutter { flex: none; text-align: right; color: var(--muted); user-select: none; padding-right: 0; border-right: 1px solid var(--line); background: var(--sidebar); }
+.big-text pre { margin: 0; }
+.view-head button:first-of-type { margin-left: auto; }
+
+.text-setting { font: inherit; flex: 1; min-width: 0; }
