@@ -10,6 +10,7 @@ pub mod telemetry;
 mod state;
 mod project_config;
 pub mod sync;
+mod watcher;
 
 use agent::{AgentAdapter, AgentError, AgentEvent, AgentSession, ReportKind, StartOptions, claude::ClaudeAdapter};
 use serde::Serialize;
@@ -147,6 +148,19 @@ fn project_logo(path: String, chosen: Option<String>) -> Option<String> {
 }
 
 /// Changes a project's name, color or logo, or resets color and logo.
+#[derive(serde::Deserialize)]
+struct Watched { id: String, path: String }
+
+#[derive(Serialize, Clone)]
+struct FsChanged { project_id: String, rels: Vec<String> }
+
+/// Watches exactly these projects. Changes arrive as `fs_changed` events.
+#[tauri::command]
+fn watch_projects(app: AppHandle, watches: State<'_, watcher::Watches>, projects: Vec<Watched>) {
+    let wanted = projects.into_iter().map(|p| (p.id, PathBuf::from(p.path))).collect();
+    watches.set(wanted, move |project_id, rels| { let _ = app.emit("fs_changed", FsChanged { project_id, rels }); });
+}
+
 #[tauri::command]
 fn sync_status() -> sync::Status { sync::status(&settings::root_dir(), &sync::icloud_base()) }
 
@@ -318,6 +332,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Entries::default())
         .manage(Terminals::default())
+        .manage(watcher::Watches::default())
         .setup(|app| {
             let store = settings::Store::open(settings::root_dir());
             let handle = app.handle().clone();
@@ -336,7 +351,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, sync_status, sync_set, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, file_chunk, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, watch_projects, sync_status, sync_set, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, file_chunk, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

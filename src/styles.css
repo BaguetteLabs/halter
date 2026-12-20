@@ -230,3 +230,5 @@ footer textarea:focus { outline: none; border-color: var(--project, var(--accent
 .big-text pre { margin: 0; padding: 8px 12px; font: 12.5px SF Mono, ui-monospace, Menlo, monospace; white-space: pre; }
 
 .path-link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline dotted; }
+
+.change-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }

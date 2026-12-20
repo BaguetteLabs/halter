@@ -23,6 +23,7 @@ import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 import { addAtt, shownText, type Att } from "./attach";
 import { OpenPathContext } from "./OpenPath";
+import { mergeTouched, withAgents } from "./marks";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
 type PCfg = { values: Record<string, string>; notices: string[] };
@@ -50,6 +51,7 @@ export default function App() {
   const [termStates, setTermStates] = useState<Record<string, EntryState>>({});
   const [customizing, setCustomizing] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [touched, setTouched] = useState<Record<string, Record<string, number>>>({});
   const [fileReq, setFileReq] = useState<Record<string, { rel: string; n: number }>>({});
   const [atts, setAtts] = useState<Record<string, Att[]>>({});
   const [settingsNotices, setSettingsNotices] = useState<string[]>([]);
@@ -140,6 +142,14 @@ export default function App() {
         catch (err) { setCfgError(message(err)); setTimeout(() => setCfgError(null), 6000); }
       }
     });
+    return () => { void un.then((f) => f()); };
+  }, []);
+
+  // Watch every project's folder, and keep the files changed since launch (story 7.5).
+  useEffect(() => { void invoke("watch_projects", { projects: projects.map((p) => ({ id: p.id, path: p.path })) }); }, [projects]);
+  useEffect(() => {
+    const un = listen<{ project_id: string; rels: string[] }>("fs_changed", ({ payload }) =>
+      setTouched((o) => ({ ...o, [payload.project_id]: mergeTouched(o[payload.project_id] ?? {}, payload.rels, Date.now()) })));
     return () => { void un.then((f) => f()); };
   }, []);
 
@@ -415,7 +425,7 @@ export default function App() {
         ) : current && current.entry.kind === "files" ? (
           <>
             <header><span className="folder" title={current.project.path}>{current.project.name} · Files</span></header>
-            <FilesView key={current.entry.id} cwd={current.project.path} request={fileReq[current.entry.id]} />
+            <FilesView key={current.entry.id} cwd={current.project.path} request={fileReq[current.entry.id]} marks={withAgents(touched[current.project.id] ?? {}, changedFiles(current.project.entries.map((e) => chats[e.id]).filter((c): c is Chat => !!c), agentName), current.project.path)} />
           </>
         ) : (
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>

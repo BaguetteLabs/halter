@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { CodeView } from "./CodeView";
 import { Markdown } from "./markdown";
 import { formatSize, isMarkdown, langOf } from "./lang";
+import { markFor, tip, type Mark } from "./marks";
 import { MAX_ROWS, delimiterFor, parseCsv } from "./csv";
 
 interface Node { name: string; rel: string; is_dir: boolean }
@@ -66,7 +67,7 @@ function Table({ text, delim }: { text: string; delim: string }) {
   );
 }
 
-function Branch({ root, rel, depth, open, onOpen }: { root: string; rel: string; depth: number; open: string | null; onOpen: (rel: string) => void }) {
+function Branch({ root, rel, depth, open, onOpen, marks }: { root: string; rel: string; depth: number; open: string | null; onOpen: (rel: string) => void; marks: Record<string, Mark> }) {
   const [nodes, setNodes] = useState<Node[] | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   useEffect(() => { void invoke<Node[]>("files_tree", { path: root, rel }).then(setNodes).catch(() => setNodes([])); }, [root, rel]);
@@ -76,9 +77,9 @@ function Branch({ root, rel, depth, open, onOpen }: { root: string; rel: string;
       {nodes.map((n) => (
         <li key={n.rel}>
           <div className={`node${n.rel === open ? " on" : ""}`} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => (n.is_dir ? setExpanded({ ...expanded, [n.rel]: !expanded[n.rel] }) : onOpen(n.rel))}>
-            <span className="caret">{n.is_dir ? (expanded[n.rel] ? "▾" : "▸") : ""}</span>{n.name}
+            <span className="caret">{n.is_dir ? (expanded[n.rel] ? "▾" : "▸") : ""}</span>{n.name}{(() => { const m = markFor(n.rel, n.is_dir, marks); return m ? <span className="change-dot" title={tip(m)} aria-label={tip(m)} /> : null; })()}
           </div>
-          {n.is_dir && expanded[n.rel] && <Branch root={root} rel={n.rel} depth={depth + 1} open={open} onOpen={onOpen} />}
+          {n.is_dir && expanded[n.rel] && <Branch root={root} rel={n.rel} depth={depth + 1} open={open} onOpen={onOpen} marks={marks} />}
         </li>
       ))}
     </ul>
@@ -86,7 +87,7 @@ function Branch({ root, rel, depth, open, onOpen }: { root: string; rel: string;
 }
 
 /** The Files entry: a tree on the left, a read-only viewer on the right (story 5.1). */
-export function FilesView({ cwd, request }: { cwd: string; request?: { rel: string; n: number } | null }) {
+export function FilesView({ cwd, request, marks }: { cwd: string; request?: { rel: string; n: number } | null; marks?: Record<string, Mark> }) {
   const [open, setOpen] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +114,7 @@ export function FilesView({ cwd, request }: { cwd: string; request?: { rel: stri
 
   return (
     <div className="files">
-      <div className="files-tree"><Branch root={cwd} rel="" depth={0} open={open} onOpen={setOpen} /></div>
+      <div className="files-tree"><Branch root={cwd} rel="" depth={0} open={open} onOpen={setOpen} marks={marks ?? {}} /></div>
       <div className="files-view" ref={pane}>
         {!open && <p className="empty">Choose a file in the tree.</p>}
         {open && (
