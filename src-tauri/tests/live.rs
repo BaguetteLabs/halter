@@ -242,3 +242,32 @@ async fn the_agent_sees_the_halter_variables() {
     }).await.expect("reply within 120 s");
     assert!(seen.contains("Halter/entry-42/claude"), "tool output: {seen}");
 }
+
+#[tokio::test]
+#[ignore]
+async fn an_answer_to_the_question_tool_reaches_the_agent() {
+    use halter_lib::agent::PermissionDecision;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let session = ClaudeAdapter
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: Some("default".into()), resume: None, env: vec![] }, tx)
+        .await
+        .expect("claude should start");
+    session.send("Use the AskUserQuestion tool to ask me whether I prefer red or blue (options Red, Blue). Then tell me my answer in one word.").await.unwrap();
+    let mut text = String::new();
+    tokio::time::timeout(Duration::from_secs(120), async {
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                AgentEvent::PermissionRequest { request_id, tool_name, input, .. } if tool_name == "AskUserQuestion" => {
+                    let q = input["questions"][0]["question"].as_str().unwrap().to_string();
+                    let mut answered = input.clone();
+                    answered["answers"] = serde_json::json!({ q: "Blue" });
+                    session.respond_permission(&request_id, PermissionDecision::Allow { input: answered, apply: None }).await.unwrap();
+                }
+                AgentEvent::AssistantText { text: t, .. } => text = t,
+                AgentEvent::TurnResult { .. } => break,
+                _ => {}
+            }
+        }
+    }).await.expect("reply within 120 s");
+    assert!(text.to_lowercase().contains("blue"), "reply: {text:?}");
+}
