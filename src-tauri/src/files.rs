@@ -93,23 +93,87 @@ pub struct FileView {
     pub size: u64,
     /// True when only the first part of a large file is shown.
     pub truncated: bool,
+    /// For an image (and SVG): its type and base64 data, so the viewer can show it (story 5.8).
+    pub media_type: Option<&'static str>,
+    pub data: Option<String>,
 }
 
 /// How much of a file the viewer reads at once. Bigger files show their start (story 5.x adds paging).
 pub const VIEW_BYTES: usize = 2 << 20;
 
-pub fn read_view(root: &Path, rel: &str) -> Result<FileView, String> {
+const IMAGE_TYPES: &[(&str, &str)] = &[("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("gif", "image/gif"), ("webp", "image/webp"), ("svg", "image/svg+xml")];
+/// The largest image shown inline.
+const MAX_IMAGE: u64 = 25 << 20;
+
+fn media_type(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_string_lossy().to_lowercase();
+    IMAGE_TYPES.iter().find(|(e, _)| *e == ext).map(|(_, m)| *m)
+}
+
+/// `chunked_above` is the size in bytes above which a text file opens in the plain chunked view (story 5.6).
+pub fn read_view(root: &Path, rel: &str, chunked_above: u64) -> Result<FileView, String> {
+    use base64::Engine;
     use std::io::Read;
     let path = safe_join(root, rel)?;
     let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
     if !meta.is_file() { return Err("That is a folder.".into()); }
+    let mt = media_type(&path);
+    if let Some(m) = mt {
+        if meta.len() <= MAX_IMAGE {
+            let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+            let text = if m == "image/svg+xml" { String::from_utf8_lossy(&bytes[..bytes.len().min(VIEW_BYTES)]).to_string() } else { String::new() };
+            return Ok(FileView { kind: if m == "image/svg+xml" { "text" } else { "image" }, text, size: meta.len(), truncated: false, media_type: Some(m), data: Some(base64::engine::general_purpose::STANDARD.encode(bytes)) });
+        }
+    }
     let mut buf = Vec::new();
     std::fs::File::open(&path).and_then(|f| f.take(VIEW_BYTES as u64).read_to_end(&mut buf)).map_err(|e| e.to_string())?;
     // A NUL byte in the first 8 KB is the usual sign of a binary file.
     if buf.iter().take(8192).any(|b| *b == 0) {
-        return Ok(FileView { kind: "binary", text: String::new(), size: meta.len(), truncated: false });
+        return Ok(FileView { kind: "binary", text: String::new(), size: meta.len(), truncated: false, media_type: None, data: None });
     }
-    Ok(FileView { kind: "text", text: String::from_utf8_lossy(&buf).to_string(), size: meta.len(), truncated: meta.len() as usize > buf.len() })
+    if meta.len() > chunked_above {
+        return Ok(FileView { kind: "large", text: String::new(), size: meta.len(), truncated: false, media_type: None, data: None });
+    }
+    Ok(FileView { kind: "text", text: String::from_utf8_lossy(&buf).to_string(), size: meta.len(), truncated: meta.len() as usize > buf.len(), media_type: None, data: None })
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Chunk {
+    pub text: String,
+    /// Where the next chunk starts, or `None` at the end of the file.
+    pub next: Option<u64>,
+}
+
+/// Reads about `len` bytes from `offset`, for the plain chunked view. A chunk that starts inside a line
+/// skips to the next line, and every chunk ends at a line end, so no line is split or shown twice.
+pub fn read_chunk(root: &Path, rel: &str, offset: u64, len: usize) -> Result<Chunk, String> {
+    use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+    let path = safe_join(root, rel)?;
+    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    let mut f = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+    // Look one byte back: a chunk that starts right after a newline starts on a line.
+    let mut start = offset;
+    let mut reader;
+    if offset > 0 {
+        f.seek(SeekFrom::Start(offset - 1)).map_err(|e| e.to_string())?;
+        reader = BufReader::new(f);
+        let mut skipped = Vec::new();
+        reader.read_until(b'\n', &mut skipped).map_err(|e| e.to_string())?;
+        start = offset - 1 + skipped.len() as u64;
+    } else {
+        reader = BufReader::new(f);
+    }
+    if start >= size { return Ok(Chunk { text: String::new(), next: None }); }
+    let mut out = Vec::with_capacity(len + 4096);
+    let mut line = Vec::new();
+    while out.len() < len {
+        line.clear();
+        let n = reader.by_ref().take(1 << 20).read_until(b'\n', &mut line).map_err(|e| e.to_string())?;
+        if n == 0 { break; }
+        out.extend_from_slice(&line);
+    }
+    let end = start + out.len() as u64;
+    Ok(Chunk { text: String::from_utf8_lossy(&out).to_string(), next: if end >= size { None } else { Some(end) } })
 }
 
 #[cfg(test)]
@@ -153,7 +217,7 @@ mod tests {
         assert!(safe_join(t.path(), "src/App.tsx").is_ok());
         assert!(safe_join(t.path(), "../etc/passwd").is_err());
         assert!(safe_join(t.path(), "link/secret.txt").is_err(), "a symlink out of the project is refused");
-        assert!(read_view(t.path(), "link/secret.txt").is_err());
+        assert!(read_view(t.path(), "link/secret.txt", u64::MAX).is_err());
         assert!(safe_join(t.path(), "nope.txt").is_err());
     }
 
@@ -172,17 +236,17 @@ mod tests {
         let t = project();
         std::fs::write(t.path().join("a.txt"), "héllo\n").unwrap();
         std::fs::write(t.path().join("b.bin"), [0u8, 159, 146, 150]).unwrap();
-        let v = read_view(t.path(), "a.txt").unwrap();
+        let v = read_view(t.path(), "a.txt", u64::MAX).unwrap();
         assert_eq!((v.kind, v.text.as_str(), v.truncated), ("text", "héllo\n", false));
-        assert_eq!(read_view(t.path(), "b.bin").unwrap().kind, "binary");
-        assert!(read_view(t.path(), "src").is_err());
+        assert_eq!(read_view(t.path(), "b.bin", u64::MAX).unwrap().kind, "binary");
+        assert!(read_view(t.path(), "src", u64::MAX).is_err());
     }
 
     #[test]
     fn a_large_file_shows_its_start_and_says_it_was_cut() {
         let t = tempfile::tempdir().unwrap();
         std::fs::write(t.path().join("big.txt"), vec![b'a'; VIEW_BYTES + 100]).unwrap();
-        let v = read_view(t.path(), "big.txt").unwrap();
+        let v = read_view(t.path(), "big.txt", u64::MAX).unwrap();
         assert!(v.truncated && v.text.len() == VIEW_BYTES && v.size == (VIEW_BYTES + 100) as u64);
     }
 
@@ -190,5 +254,44 @@ mod tests {
     fn an_empty_query_lists_files_and_the_limit_applies() {
         let t = project();
         assert_eq!(search(t.path(), "", 2).len(), 2);
+    }
+
+    #[test]
+    fn chunks_cover_the_file_once_with_no_split_lines() {
+        let t = tempfile::tempdir().unwrap();
+        let lines: Vec<String> = (0..5000).map(|i| format!("line {i}")).collect();
+        std::fs::write(t.path().join("big.txt"), lines.join("\n") + "\n").unwrap();
+        let (mut off, mut got) = (0u64, Vec::new());
+        loop {
+            let c = read_chunk(t.path(), "big.txt", off, 4096).unwrap();
+            got.extend(c.text.lines().map(String::from));
+            match c.next { Some(n) => off = n, None => break }
+        }
+        assert_eq!(got, lines);
+    }
+
+    #[test]
+    fn a_jump_into_a_line_starts_at_the_next_line() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("a.txt"), "aaaa\nbbbb\ncccc\n").unwrap();
+        let c = read_chunk(t.path(), "a.txt", 2, 100).unwrap();
+        assert_eq!(c.text, "bbbb\ncccc\n");
+        assert_eq!(read_chunk(t.path(), "a.txt", 5, 100).unwrap().text, "bbbb\ncccc\n");
+        assert_eq!(read_chunk(t.path(), "a.txt", 15, 100).unwrap().text, "");
+    }
+
+    #[test]
+    fn images_come_with_data_and_big_text_is_large() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("p.png"), [137u8, 80, 78, 71]).unwrap();
+        std::fs::write(t.path().join("t.txt"), "x".repeat(100)).unwrap();
+        std::fs::write(t.path().join("v.svg"), "<svg/>").unwrap();
+        let p = read_view(t.path(), "p.png", 50).unwrap();
+        assert_eq!((p.kind, p.media_type), ("image", Some("image/png")));
+        assert!(p.data.is_some());
+        assert_eq!(read_view(t.path(), "t.txt", 50).unwrap().kind, "large");
+        assert_eq!(read_view(t.path(), "t.txt", 500).unwrap().kind, "text");
+        let v = read_view(t.path(), "v.svg", 50).unwrap();
+        assert_eq!((v.kind, v.text.as_str(), v.media_type), ("text", "<svg/>", Some("image/svg+xml")));
     }
 }

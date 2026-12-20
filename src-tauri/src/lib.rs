@@ -233,8 +233,14 @@ fn files_tree(path: String, rel: String) -> Result<Vec<files::TreeNode>, Command
 
 /// A file's text for the read-only viewer, or "binary".
 #[tauri::command]
-fn file_read(path: String, rel: String) -> Result<files::FileView, CommandError> {
-    files::read_view(std::path::Path::new(&path), &rel).map_err(|message| CommandError { code: "invalid_path", message })
+fn file_read(store: State<'_, Arc<settings::Store>>, path: String, rel: String) -> Result<files::FileView, CommandError> {
+    let above = store.get().0.viewer.chunked_above_mb as u64 * (1 << 20);
+    files::read_view(std::path::Path::new(&path), &rel, above).map_err(|message| CommandError { code: "invalid_path", message })
+}
+
+#[tauri::command]
+fn file_chunk(path: String, rel: String, offset: u64) -> Result<files::Chunk, CommandError> {
+    files::read_chunk(std::path::Path::new(&path), &rel, offset, 256 << 10).map_err(|message| CommandError { code: "invalid_path", message })
 }
 
 #[tauri::command]
@@ -330,7 +336,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, sync_status, sync_set, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, sync_status, sync_set, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, file_chunk, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

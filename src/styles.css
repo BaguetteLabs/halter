@@ -217,3 +217,14 @@ footer textarea:focus { outline: none; border-color: var(--project, var(--accent
 .md-preview { overflow: auto; padding: 14px 20px; }
 
 .cfg-notice { padding: 6px 14px; background: var(--panel); color: var(--warning); border-bottom: 1px solid var(--line); }
+
+.img-view { flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px; overflow: auto; background: var(--panel); }
+.img-view img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.csv { flex: 1; min-height: 0; overflow: auto; }
+.csv table { border-collapse: collapse; font-size: 12.5px; }
+.csv th { position: sticky; top: 0; background: var(--sidebar); text-align: left; }
+.csv th, .csv td { padding: 3px 10px; border-bottom: 1px solid var(--line); max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.big { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.big-bar { display: flex; gap: 14px; padding: 4px 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.big-text { flex: 1; min-height: 0; overflow: auto; }
+.big-text pre { margin: 0; padding: 8px 12px; font: 12.5px SF Mono, ui-monospace, Menlo, monospace; white-space: pre; }
