@@ -168,7 +168,7 @@ pub fn read_chunk(root: &Path, rel: &str, offset: u64, len: usize) -> Result<Chu
     let mut line = Vec::new();
     while out.len() < len {
         line.clear();
-        let n = reader.by_ref().take(1 << 20).read_until(b'\n', &mut line).map_err(|e| e.to_string())?;
+        let n = reader.by_ref().take(64 << 20).read_until(b'\n', &mut line).map_err(|e| e.to_string())?;
         if n == 0 { break; }
         out.extend_from_slice(&line);
     }

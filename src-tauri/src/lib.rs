@@ -155,7 +155,7 @@ struct Watched { id: String, path: String }
 struct FsChanged { project_id: String, rels: Vec<String> }
 
 /// Watches exactly these projects. Changes arrive as `fs_changed` events.
-#[tauri::command]
+#[tauri::command(async)]
 fn watch_projects(app: AppHandle, watches: State<'_, watcher::Watches>, projects: Vec<Watched>) {
     let wanted = projects.into_iter().map(|p| (p.id, PathBuf::from(p.path))).collect();
     watches.set(wanted, move |project_id, rels| { let _ = app.emit("fs_changed", FsChanged { project_id, rels }); });
@@ -171,13 +171,13 @@ fn sync_set(enabled: bool, use_remote: bool) -> Result<sync::Outcome, String> {
     if enabled { sync::enable(&root, &base, use_remote) } else { sync::disable(&root, &base).map(|_| sync::Outcome::Done) }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn attachment_load(path: String) -> Result<agent::Attachment, String> { agent::load_attachment(std::path::Path::new(&path)) }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn project_config_get(path: String) -> project_config::ProjectConfig { project_config::read(std::path::Path::new(&path)) }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn project_config_create(path: String, name: String) -> Result<(), String> { project_config::create(std::path::Path::new(&path), &name) }
 
 #[tauri::command]
@@ -247,13 +247,13 @@ fn files_tree(path: String, rel: String) -> Result<Vec<files::TreeNode>, Command
 }
 
 /// A file's text for the read-only viewer, or "binary".
-#[tauri::command]
+#[tauri::command(async)]
 fn file_read(store: State<'_, Arc<settings::Store>>, path: String, rel: String) -> Result<files::FileView, CommandError> {
     let above = store.get().0.viewer.chunked_above_mb as u64 * (1 << 20);
     files::read_view(std::path::Path::new(&path), &rel, above).map_err(|message| CommandError { code: "invalid_path", message })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn file_chunk(path: String, rel: String, offset: u64) -> Result<files::Chunk, CommandError> {
     files::read_chunk(std::path::Path::new(&path), &rel, offset, 256 << 10).map_err(|message| CommandError { code: "invalid_path", message })
 }

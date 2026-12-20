@@ -35,7 +35,7 @@ export function Markdown({ text }: { text: string }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false, trust: false }], [rehypeHighlight, { detect: false }]]}
-        components={{ code: ({ className, children }) => (className || typeof children !== "string" ? <code className={className}>{children}</code> : <PathText text={children}><code>{children}</code></PathText>), pre: ({ children }) => <Code>{children}</Code>, a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> }}
+        components={{ code: ({ className, children }) => (className || typeof children !== "string" || children.endsWith("\n") ? <code className={className}>{children}</code> : <PathText text={children}><code>{children}</code></PathText>), pre: ({ children }) => <Code>{children}</Code>, a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> }}
       >
         {balance(text)}
       </ReactMarkdown>

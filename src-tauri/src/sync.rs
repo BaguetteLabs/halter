@@ -59,9 +59,11 @@ pub fn enable(root: &Path, base: &Path, use_remote: bool) -> Result<Outcome, Str
     let dir = synced_dir(base);
     let remote = dir.join("settings.json");
     let local = root.join("settings.json");
-    if remote.exists() {
+    // A file from another Mac may still be an undownloaded placeholder: treat it as there.
+    if remote.exists() || dir.join(".settings.json.icloud").exists() {
         if !use_remote { return Ok(Outcome::RemoteExists); }
         if local.exists() { std::fs::copy(&local, root.join("settings.local-backup.json")).map_err(|e| e.to_string())?; }
+        if !remote.exists() { ask_download(&remote); }
     } else {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         if local.exists() { std::fs::copy(&local, &remote).map_err(|e| e.to_string())?; }
@@ -81,6 +83,19 @@ pub fn disable(root: &Path, base: &Path) -> Result<(), String> {
     set_enabled(root, false)
 }
 
+/// Asks iCloud to download a placeholder. One request runs at a time, and it is waited on, so no process is left behind.
+fn ask_download(file: &Path) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if RUNNING.swap(true, Ordering::SeqCst) { return; }
+    let file = file.to_path_buf();
+    std::thread::spawn(move || {
+        let _ = std::process::Command::new("brctl").arg("download").arg(&file).status();
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+}
+
 /// What reading the synced file found.
 pub enum Read { File(PathBuf, Vec<String>), Waiting(Vec<String>), Missing(Vec<String>) }
 
@@ -92,7 +107,7 @@ pub fn locate(base: &Path) -> Read {
     // iCloud shows an undownloaded file as `.settings.json.icloud`.
     let placeholder = dir.join(".settings.json.icloud");
     if !file.exists() && placeholder.exists() {
-        let _ = std::process::Command::new("brctl").arg("download").arg(&file).spawn();
+        ask_download(&file);
         notices.push("Settings are still downloading from iCloud. Halter keeps the last values.".into());
         return Read::Waiting(notices);
     }

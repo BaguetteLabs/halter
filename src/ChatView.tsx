@@ -250,7 +250,8 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
         <textarea
           onPaste={(e) => {
             const files = Array.from(e.clipboardData.files);
-            if (files.length === 0) return;
+            // Text wins: a spreadsheet copy carries a preview image next to its text.
+            if (files.length === 0 || e.clipboardData.getData("text/plain")) return;
             e.preventDefault();
             files.forEach((f) => void fromBlob(f).then((r) => (typeof r === "string" ? onAttachError(r) : onAttach(r))));
           }}

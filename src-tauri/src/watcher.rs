@@ -24,7 +24,9 @@ impl Watches {
         map.retain(|id, (p, _)| wanted.iter().any(|(wid, wp)| wid == id && wp == p));
         for (id, path) in wanted {
             if map.contains_key(&id) { continue; }
-            let (root, pid, cb) = (path.clone(), id.clone(), on_change.clone());
+            // FSEvents reports real paths, so a project opened through a symlink needs its real path to match.
+            let root = path.canonicalize().unwrap_or_else(|_| path.clone());
+            let (pid, cb) = (id.clone(), on_change.clone());
             let w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
                 let Ok(ev) = res else { return };
                 if matches!(ev.kind, notify::EventKind::Access(_)) { return; }

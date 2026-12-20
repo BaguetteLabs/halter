@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -148,9 +148,21 @@ export default function App() {
   // Watch every project's folder, and keep the files changed since launch (story 7.5).
   useEffect(() => { void invoke("watch_projects", { projects: projects.map((p) => ({ id: p.id, path: p.path })) }); }, [projects]);
   useEffect(() => {
-    const un = listen<{ project_id: string; rels: string[] }>("fs_changed", ({ payload }) =>
-      setTouched((o) => ({ ...o, [payload.project_id]: mergeTouched(o[payload.project_id] ?? {}, payload.rels, Date.now()) })));
-    return () => { void un.then((f) => f()); };
+    // Builds can report thousands of changes, so they are gathered and applied twice a second at most.
+    let buffer: Record<string, string[]> = {};
+    const flush = setInterval(() => {
+      if (Object.keys(buffer).length === 0) return;
+      const batch = buffer;
+      buffer = {};
+      const at = Date.now();
+      setTouched((o) => {
+        const next = { ...o };
+        for (const [id, rels] of Object.entries(batch)) next[id] = mergeTouched(next[id] ?? {}, rels, at);
+        return next;
+      });
+    }, 500);
+    const un = listen<{ project_id: string; rels: string[] }>("fs_changed", ({ payload }) => { (buffer[payload.project_id] ??= []).push(...payload.rels); });
+    return () => { clearInterval(flush); void un.then((f) => f()); };
   }, []);
 
   // halter.json is re-read every two seconds, so a hand edit applies live.
@@ -353,6 +365,7 @@ export default function App() {
     try {
       await invoke("agent_send", { entryId: id, text: text || "See the attached files.", attachments: list });
     } catch (err) {
+      setAtts((o) => ({ ...o, [id]: [...list, ...(o[id] ?? [])] }));
       update(id, (c) => withNote(c, message(err), false));
     }
   }
@@ -380,6 +393,10 @@ export default function App() {
   }
 
   const current = findEntry(projects, selected);
+  const openPathRef = useRef<(projectId: string, rel: string) => void>(() => {});
+  openPathRef.current = (projectId, rel) => void openPath(projectId, rel);
+  const curId = current?.project.id, curPath = current?.project.path;
+  const pathCtx = useMemo(() => (curId && curPath ? { root: curPath, open: (rel: string) => openPathRef.current(curId, rel) } : null), [curId, curPath]);
   const agentName = agents[current?.entry.agent_kind ?? ""] ?? "The agent";
   const chat = (selected && chats[selected]) || emptyChat();
   const openId = selected ? pane[selected] ?? null : null;
@@ -387,7 +404,7 @@ export default function App() {
   const isLive = !!selected && live.current.has(selected) && chat.running;
 
   return (
-    <OpenPathContext.Provider value={current ? { root: current.project.path, open: (rel) => void openPath(current.project.id, rel) } : null}>
+    <OpenPathContext.Provider value={pathCtx}>
     <main className={`app${openLine ? " with-pane" : ""}`}>
       <Sidebar projects={projects.map((p) => ({ ...p, name: p.name === p.path.split("/").pop() ? cfgs[p.id]?.values.name ?? p.name : p.name, color: p.color ?? cfgs[p.id]?.values.color ?? null }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
       <div className="main">
@@ -425,7 +442,7 @@ export default function App() {
         ) : current && current.entry.kind === "files" ? (
           <>
             <header><span className="folder" title={current.project.path}>{current.project.name} · Files</span></header>
-            <FilesView key={current.entry.id} cwd={current.project.path} request={fileReq[current.entry.id]} marks={withAgents(touched[current.project.id] ?? {}, changedFiles(current.project.entries.map((e) => chats[e.id]).filter((c): c is Chat => !!c), agentName), current.project.path)} />
+            <FilesView key={current.entry.id} cwd={current.project.path} request={fileReq[current.entry.id]} onRequestHandled={() => setFileReq((o) => { const { [current.entry.id]: _, ...rest } = o; return rest; })} marks={withAgents(touched[current.project.id] ?? {}, changedFiles(current.project.entries.map((e) => chats[e.id]).filter((c): c is Chat => !!c), agentName), current.project.path)} />
           </>
         ) : (
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>

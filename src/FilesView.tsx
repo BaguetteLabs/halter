@@ -14,18 +14,23 @@ function BigText({ cwd, rel, size }: { cwd: string; rel: string; size: number })
   const [chunks, setChunks] = useState<string[]>([]);
   const next = useRef<number | null>(0);
   const busy = useRef(false);
+  const gen = useRef(0);
   const host = useRef<HTMLDivElement>(null);
   const MAX_CHUNKS = 64;
   const more = async () => {
     if (busy.current || next.current === null || chunks.length >= MAX_CHUNKS) return;
     busy.current = true;
+    const mine = gen.current;
     const c = await invoke<{ text: string; next: number | null }>("file_chunk", { path: cwd, rel, offset: next.current }).catch(() => null);
+    if (mine !== gen.current) return; // a jump happened while this chunk loaded
     busy.current = false;
     if (!c) return;
     next.current = c.next;
     setChunks((old) => [...old, c.text]);
   };
   const jump = (pct: number) => {
+    gen.current++;
+    busy.current = false;
     next.current = Math.floor((size * pct) / 100);
     setChunks([]);
     host.current?.scrollTo(0, 0);
@@ -87,7 +92,7 @@ function Branch({ root, rel, depth, open, onOpen, marks }: { root: string; rel: 
 }
 
 /** The Files entry: a tree on the left, a read-only viewer on the right (story 5.1). */
-export function FilesView({ cwd, request, marks }: { cwd: string; request?: { rel: string; n: number } | null; marks?: Record<string, Mark> }) {
+export function FilesView({ cwd, request, marks, onRequestHandled }: { cwd: string; request?: { rel: string; n: number } | null; marks?: Record<string, Mark>; onRequestHandled?: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,14 +107,16 @@ export function FilesView({ cwd, request, marks }: { cwd: string; request?: { re
     setPreview(!preview);
     requestAnimationFrame(() => requestAnimationFrame(() => { const n = scroller(); if (n) n.scrollTop = share * (n.scrollHeight - n.clientHeight); }));
   };
-  useEffect(() => { if (request) setOpen(request.rel); }, [request]);
+  useEffect(() => { if (request) { setOpen(request.rel); onRequestHandled?.(); } }, [request]);
 
   useEffect(() => {
     if (!open) return;
     setView(null);
     setError(null);
     setAsText(false);
-    void invoke<View>("file_read", { path: cwd, rel: open }).then(setView).catch((e) => setError((e as { message?: string }).message ?? String(e)));
+    let stale = false;
+    void invoke<View>("file_read", { path: cwd, rel: open }).then((v) => { if (!stale) setView(v); }).catch((e) => { if (!stale) setError((e as { message?: string }).message ?? String(e)); });
+    return () => { stale = true; };
   }, [open, cwd]);
 
   return (
