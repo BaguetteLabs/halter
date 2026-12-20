@@ -423,7 +423,12 @@ export default function App() {
   openPathRef.current = (projectId, rel) => void openPath(projectId, rel);
   const curId = current?.project.id, curPath = current?.project.path;
   const pathCtx = useMemo(() => (curId && curPath ? { root: curPath, open: (rel: string) => openPathRef.current(curId, rel) } : null), [curId, curPath]);
-  const agentName = agents[current?.entry.agent_kind ?? ""] ?? "The agent";
+  // Each file change is credited to the agent that made it, whichever entry is open.
+  const changedIn = (project: Project): ReturnType<typeof changedFiles> => {
+    const names = new Map<Chat, string>();
+    for (const e of project.entries) { const c = chats[e.id]; if (c) names.set(c, agents[e.agent_kind ?? ""] ?? "an agent"); }
+    return changedFiles([...names.keys()], (c) => names.get(c) ?? "an agent");
+  };
   const chat = (selected && chats[selected]) || emptyChat();
   const openIds = selected ? pane[selected] ?? [] : [];
   const openLines = openIds.map((id) => chat.lines.find((l) => l.role === "subagent" && l.toolUseId === id) as SubagentLine | undefined).filter((l): l is SubagentLine => !!l);
@@ -464,7 +469,7 @@ export default function App() {
               sendKey={sendKey}
               now={now}
             />
-            <StatusBar changed={changedFiles(current.project.entries.map((e) => chats[e.id]).filter((c): c is Chat => !!c), agentName)} git={git} context={chat.context} windows={windows} now={now} />
+            <StatusBar changed={changedIn(current.project)} git={git} context={chat.context} windows={windows} now={now} />
           </>
         ) : current && current.entry.kind === "terminal" ? (
           <>
@@ -474,7 +479,7 @@ export default function App() {
         ) : current && current.entry.kind === "files" ? (
           <>
             <EntryHeader project={current.project} label={entryLabel(current.entry, current.project)} onRename={(n) => void renameEntry(current.entry.id, n)} />
-            <FilesView key={current.entry.id} cwd={current.project.path} request={fileReq[current.entry.id]} onRequestHandled={() => setFileReq((o) => { const { [current.entry.id]: _, ...rest } = o; return rest; })} marks={withAgents(touched[current.project.id] ?? {}, changedFiles(current.project.entries.map((e) => chats[e.id]).filter((c): c is Chat => !!c), agentName), current.project.path)} />
+            <FilesView key={current.entry.id} cwd={current.project.path} request={fileReq[current.entry.id]} onRequestHandled={() => setFileReq((o) => { const { [current.entry.id]: _, ...rest } = o; return rest; })} marks={withAgents(touched[current.project.id] ?? {}, changedIn(current.project), current.project.path)} />
           </>
         ) : (
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>

@@ -24,7 +24,7 @@ export function AppPicker({ value, onPick }: { value: string; onPick: (app: stri
       <input
         value={open ? query : value}
         placeholder={open ? "Filter applications…" : "System default"}
-        aria-label="Editor application" role="combobox" aria-expanded={open}
+        aria-label="Editor application" spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" role="combobox" aria-expanded={open}
         onFocus={() => { setOpen(true); setQuery(""); setCursor(0); }}
         onChange={(e) => { setQuery(e.target.value); setCursor(0); setOpen(true); }}
         onKeyDown={(e) => {

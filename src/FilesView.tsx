@@ -181,7 +181,7 @@ export function FilesView({ cwd, request, marks, onRequestHandled }: { cwd: stri
     <div className="files">
       <div className="files-side">
         <div className="tree-bar">
-          <input value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setFilter(""); }} placeholder="Filter files" aria-label="Filter files by name" spellCheck={false} />
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setFilter(""); }} placeholder="Filter files" aria-label="Filter files by name" spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" />
           <button title="Collapse all folders" aria-label="Collapse all folders" onClick={collapseAll}><Collapse /></button>
           <button title="Expand all folders" aria-label="Expand all folders" onClick={expandAll}><Expand /></button>
         </div>

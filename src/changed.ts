@@ -13,14 +13,14 @@ const pathOf = (input: unknown): string => {
 };
 
 /** Files changed in these chats, newest first. A refused or failed call changed nothing. */
-export function changedFiles(chats: Chat[], agentName: string): ChangedFile[] {
+export function changedFiles(chats: Chat[], agentName: string | ((chat: Chat) => string)): ChangedFile[] {
   const byPath = new Map<string, ChangedFile>();
   for (const chat of chats) {
     for (const l of chat.lines) {
       if (l.role !== "tool" || !EDIT_TOOLS.has(l.name)) continue;
       if (l.permission?.state === "denied" || l.result?.isError) continue;
       const path = pathOf(l.input);
-      if (path && (!byPath.has(path) || byPath.get(path)!.at < l.at)) byPath.set(path, { path, at: l.at, agent: agentName });
+      if (path && (!byPath.has(path) || byPath.get(path)!.at < l.at)) byPath.set(path, { path, at: l.at, agent: typeof agentName === "function" ? agentName(chat) : agentName });
     }
   }
   return [...byPath.values()].sort((a, b) => b.at - a.at);
