@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <pattern id="twist" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+      <rect x="0" y="0" width="2.6" height="6" fill="rgba(0,0,0,.42)"/>
+      <rect x="2.6" y="0" width="1.1" height="6" fill="rgba(255,255,255,.26)"/>
+    </pattern>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2029"/>
+      <stop offset="1" stop-color="#0b0e13"/>
+    </linearGradient>
+  </defs>
+  <!-- macOS app tile: 824 px rounded square centered on the 1024 canvas -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#sheen)"/>
+  <g transform="translate(512 520) scale(5.7) translate(-59 -59)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="rgba(0,0,0,.55)" stroke-width="15"><circle cx="40" cy="25" r="9.5"/><path d="M40 35V97"/><path d="M40 72C40 46 84 46 84 72V97"/></g>
+    <g stroke="#FF8A3D" stroke-width="12"><circle cx="40" cy="25" r="9.5"/><path d="M40 35V97"/><path d="M40 72C40 46 84 46 84 72V97"/></g>
+    <g stroke="url(#twist)" stroke-width="12"><circle cx="40" cy="25" r="9.5"/><path d="M40 35V97"/><path d="M40 72C40 46 84 46 84 72V97"/></g>
+  </g>
+</svg>
