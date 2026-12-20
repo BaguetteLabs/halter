@@ -92,6 +92,15 @@ export function FilesView({ cwd, request }: { cwd: string; request?: { rel: stri
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(true);
   const [asText, setAsText] = useState(false);
+  const pane = useRef<HTMLDivElement>(null);
+  // Raw and Preview keep the reading position: the share scrolled is carried over (story 5.3).
+  const scroller = () => pane.current?.querySelector<HTMLElement>(".md-preview, .cm-scroller") ?? null;
+  const toggleMarkdown = () => {
+    const el = scroller();
+    const share = el && el.scrollHeight > el.clientHeight ? el.scrollTop / (el.scrollHeight - el.clientHeight) : 0;
+    setPreview(!preview);
+    requestAnimationFrame(() => requestAnimationFrame(() => { const n = scroller(); if (n) n.scrollTop = share * (n.scrollHeight - n.clientHeight); }));
+  };
   useEffect(() => { if (request) setOpen(request.rel); }, [request]);
 
   useEffect(() => {
@@ -105,13 +114,13 @@ export function FilesView({ cwd, request }: { cwd: string; request?: { rel: stri
   return (
     <div className="files">
       <div className="files-tree"><Branch root={cwd} rel="" depth={0} open={open} onOpen={setOpen} /></div>
-      <div className="files-view">
+      <div className="files-view" ref={pane}>
         {!open && <p className="empty">Choose a file in the tree.</p>}
         {open && (
           <div className="view-head">
             <b>{open}</b>
             {view && <span className="sub-meta">{formatSize(view.size)}{view.truncated ? " · showing the start" : ""}</span>}
-            {view && view.kind === "text" && isMarkdown(open) && <button onClick={() => setPreview(!preview)}>{preview ? "Raw" : "Preview"}</button>}
+            {view && view.kind === "text" && isMarkdown(open) && <button onClick={() => toggleMarkdown()}>{preview ? "Raw" : "Preview"}</button>}
             {view && view.kind === "text" && delimiterFor(open) && <button onClick={() => setAsText(!asText)}>{asText ? "Table" : "Raw"}</button>}
             {view && view.kind === "text" && view.media_type === "image/svg+xml" && <button onClick={() => setAsText(!asText)}>{asText ? "Image" : "Source"}</button>}
           </div>
