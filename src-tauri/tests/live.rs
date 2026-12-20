@@ -295,3 +295,16 @@ async fn a_reasoning_prompt_produces_thinking_events() {
     eprintln!("thinking events: {thinking}, progress events: {progress}");
     assert!(thinking + progress > 0, "no thinking event at all");
 }
+
+/// Sends one debug event to the Aptabase server named in `src-tauri/.cargo/config.toml` (local, not committed).
+#[test]
+#[ignore]
+fn a_debug_event_reaches_the_aptabase_server() {
+    use halter_lib::telemetry::{build_config, Event, Outcome, Telemetry};
+    let cfg = build_config().expect("build without HALTER_APTABASE_URL and HALTER_APTABASE_KEY");
+    assert!(cfg.debug, "events must be debug data until a release build");
+    let t = Telemetry::new(Some(cfg));
+    let outcome = t.track("on", &Event::AppLaunched { app_version: env!("CARGO_PKG_VERSION").into(), os_version: "test".into() });
+    assert_eq!(outcome, Outcome::Sent);
+    assert_eq!(t.recent().len(), 1);
+}

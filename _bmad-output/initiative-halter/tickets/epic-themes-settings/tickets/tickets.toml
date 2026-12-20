@@ -109,3 +109,14 @@ covers = []
 after = [1, 2, 3, 4, 5, 6, 8, 9, 10]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 11
+type = "story"
+title = "Design pass with the Apple design skill"
+description = "Reviews the real screens against Apple's Human Interface Guidelines with the `apple-design` skill (spacing, type, color, dark mode, accessibility, macOS 26 look) and applies the agreed fixes."
+verify = "Romain supplies window-only screenshots of each screen; the review's findings are triaged with him and the accepted ones are fixed and re-checked."
+covers = []
+after = []
+hitl = true
+risk = "medium"
