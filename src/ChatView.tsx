@@ -14,6 +14,7 @@ import type { Project } from "./projects";
 import { fromBlob, type Att } from "./attach";
 import { PathText } from "./OpenPath";
 import { EntryHeader } from "./EntryHeader";
+import { QuestionCard } from "./QuestionCard";
 import { selectionText } from "./copy";
 
 // Two ways to copy a message: formatted (the agent's Markdown, as written) and plain (the text
@@ -36,14 +37,14 @@ function CopyMessage({ line, onQuote }: { line: { id: number; role: string; text
   );
 }
 
-function Approval({ line, onAnswer }: { line: ToolLine; onAnswer: (d: PermissionDecision, allowed: boolean) => void }) {
+function Approval({ line, onAnswer, labels }: { line: ToolLine; onAnswer: (d: PermissionDecision, allowed: boolean) => void; labels?: { approve: string; deny: string } }) {
   const p = line.permission;
   if (!p) return null;
   if (p.state !== "pending") return <div className="approval done">{p.state === "allowed" ? "Approved" : "Denied"}</div>;
   return (
     <div className="approval">
-      <button className="primary" onClick={() => onAnswer({ decision: "allow", input: line.input }, true)}>Approve</button>
-      <button onClick={() => onAnswer({ decision: "deny" }, false)}>Deny</button>
+      <button className="primary" onClick={() => onAnswer({ decision: "allow", input: line.input }, true)}>{labels?.approve ?? "Approve"}</button>
+      <button onClick={() => onAnswer({ decision: "deny" }, false)}>{labels?.deny ?? "Deny"}</button>
       {p.suggestions.map((s, n) => (
         <button key={n} onClick={() => onAnswer({ decision: "allow", input: line.input, apply: s.raw }, true)}>{s.label}</button>
       ))}
@@ -55,6 +56,19 @@ function Tool({ line, onAnswer }: { line: ToolLine; onAnswer: (d: PermissionDeci
   const v = toolView(line.name, line.input);
   const status = line.result?.isError ? " failed" : "";
   const approval = <Approval line={line} onAnswer={onAnswer} />;
+  if (line.name === "AskUserQuestion") {
+    return <div className="tool question-tool"><div className="tool-head">Question</div><QuestionCard input={line.input} pending={line.permission?.state === "pending"} resultText={line.result?.text ?? null} onAnswer={onAnswer} /></div>;
+  }
+  if (line.name === "ExitPlanMode") {
+    const plan = typeof (line.input as { plan?: unknown } | null)?.plan === "string" ? (line.input as { plan: string }).plan : "";
+    return (
+      <div className="tool plan">
+        <div className="tool-head">Plan</div>
+        {plan && <Markdown text={plan} />}
+        <Approval line={line} onAnswer={onAnswer} labels={{ approve: "Approve plan", deny: "Keep planning" }} />
+      </div>
+    );
+  }
   if (v.kind === "diff") {
     return (
       <div className={`tool diff${status}`}>
