@@ -6,6 +6,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { fromBase64 } from "./base64";
+import { editingBytes, viewAction } from "./termKeys";
 
 /** A real terminal for one entry. The shell lives in the core, so closing this view does not stop it;
  *  coming back redraws the scrollback (stories 4.1 and 4.2). */
@@ -20,7 +21,7 @@ export function TerminalView({ entryId, cwd, onExit }: { entryId: string; cwd: s
     if (!host.current) return;
     setExit(undefined);
     const term = new Terminal({
-      fontFamily: 'SF Mono, ui-monospace, Menlo, monospace', fontSize: 12.5, cursorBlink: true, scrollback: 5000, allowProposedApi: true,
+      fontFamily: 'SF Mono, ui-monospace, Menlo, monospace', fontSize: 12.5, cursorBlink: true, scrollback: 5000, allowProposedApi: true, rightClickSelectsWord: true, macOptionClickForcesSelection: true,
       theme: themeFromCss(),
     });
     const fit = new FitAddon();
@@ -56,6 +57,24 @@ export function TerminalView({ entryId, cwd, onExit }: { entryId: string; cwd: s
     void invoke<{ exited: boolean; exit_code: number | null } | null>("term_status", { entryId }).then((s) => {
       if (alive && s?.exited) setExit(s.exit_code);
     }).catch(() => {});
+
+    // Mac-style editing: copy, paste, select all, clear, and word or line movement.
+    const send = (d: string) => { if (!replaying && exitRef.current === undefined) void invoke("term_write", { entryId, data: d }); };
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== "keydown") return true;
+      const act = viewAction(e, term.hasSelection());
+      if (act) {
+        e.preventDefault(); // stops the browser's own paste too, so the text is not pasted twice
+        if (act === "copy") void navigator.clipboard.writeText(term.getSelection()).catch(() => {});
+        else if (act === "paste") void navigator.clipboard.readText().then((t) => { if (t) term.paste(t); }).catch(() => {});
+        else if (act === "selectAll") term.selectAll();
+        else term.clear();
+        return false;
+      }
+      const bytes = editingBytes(e);
+      if (bytes) { e.preventDefault(); send(bytes); return false; }
+      return true;
+    });
 
     const data = term.onData((d) => {
       // After the shell ended, Return starts a new one.
