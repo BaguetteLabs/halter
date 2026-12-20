@@ -176,10 +176,72 @@ pub struct HistoryItem { pub at_ms: Option<i64>, pub event: AgentEvent }
 #[async_trait::async_trait]
 pub trait AgentSession: Send + Sync {
     async fn send(&self, text: &str) -> Result<(), AgentError>;
+    /// Sends a message with files or images. An agent that cannot take attachments gets their paths in the text.
+    async fn send_with(&self, text: &str, attachments: &[Attachment]) -> Result<(), AgentError> {
+        self.send(&text_with_paths(text, attachments)).await
+    }
     /// Asks for a report; the answer arrives as a `UsageReport` or `ContextReport` event.
     async fn request(&self, kind: ReportKind) -> Result<(), AgentError>;
     /// Answers a `PermissionRequest`.
     async fn respond_permission(&self, request_id: &str, decision: PermissionDecision) -> Result<(), AgentError>;
     /// Changes the permission mode or the model on the live session. The answer arrives as an event.
     async fn set_option(&self, option: SessionOption) -> Result<(), AgentError>;
+}
+
+/// A file or image the user attached to a message (story 2.3). An image carries `data` (base64) and
+/// `media_type`; any other file is passed as its path.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Default, PartialEq)]
+pub struct Attachment {
+    pub name: String,
+    #[serde(default)] pub path: Option<String>,
+    #[serde(default)] pub media_type: Option<String>,
+    #[serde(default)] pub data: Option<String>,
+}
+
+/// The text plus one line per attachment that has a path.
+pub fn text_with_paths(text: &str, attachments: &[Attachment]) -> String {
+    let paths: Vec<String> = attachments.iter().filter_map(|a| a.path.as_ref().map(|p| format!("- {p}"))).collect();
+    if paths.is_empty() { text.to_string() } else { format!("{text}\n\nAttached files:\n{}", paths.join("\n")) }
+}
+
+const IMAGE_TYPES: &[(&str, &str)] = &[("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("gif", "image/gif"), ("webp", "image/webp")];
+const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Reads a dropped file. A small image is embedded; anything else is passed by path.
+pub fn load_attachment(path: &std::path::Path) -> Result<Attachment, String> {
+    use base64::Engine;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let meta = std::fs::metadata(path).map_err(|e| format!("Could not read {name}: {e}"))?;
+    if let Some((_, mt)) = IMAGE_TYPES.iter().find(|(e, _)| *e == ext) {
+        if meta.len() <= MAX_IMAGE_BYTES {
+            let bytes = std::fs::read(path).map_err(|e| format!("Could not read {name}: {e}"))?;
+            return Ok(Attachment { name, path: None, media_type: Some((*mt).into()), data: Some(base64::engine::general_purpose::STANDARD.encode(bytes)) });
+        }
+    }
+    Ok(Attachment { name, path: Some(path.to_string_lossy().into_owned()), media_type: None, data: None })
+}
+
+#[cfg(test)]
+mod attachment_tests {
+    use super::*;
+    #[test]
+    fn paths_are_listed_after_the_text() {
+        let a = [Attachment { name: "a.txt".into(), path: Some("/x/a.txt".into()), ..Default::default() }];
+        assert_eq!(text_with_paths("hi", &a), "hi\n\nAttached files:\n- /x/a.txt");
+        assert_eq!(text_with_paths("hi", &[]), "hi");
+    }
+    #[test]
+    fn small_image_is_embedded_and_text_file_is_a_path() {
+        let d = std::env::temp_dir().join("halter-att-test");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("p.png"), [1u8, 2, 3]).unwrap();
+        std::fs::write(d.join("t.txt"), "hello").unwrap();
+        let i = load_attachment(&d.join("p.png")).unwrap();
+        assert_eq!(i.media_type.as_deref(), Some("image/png"));
+        assert!(i.data.is_some() && i.path.is_none());
+        let t = load_attachment(&d.join("t.txt")).unwrap();
+        assert!(t.data.is_none() && t.path.is_some());
+        assert!(load_attachment(&d.join("missing.png")).is_err());
+    }
 }

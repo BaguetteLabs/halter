@@ -147,6 +147,9 @@ fn project_logo(path: String, chosen: Option<String>) -> Option<String> {
 
 /// Changes a project's name, color or logo, or resets color and logo.
 #[tauri::command]
+fn attachment_load(path: String) -> Result<agent::Attachment, String> { agent::load_attachment(std::path::Path::new(&path)) }
+
+#[tauri::command]
 fn project_config_get(path: String) -> project_config::ProjectConfig { project_config::read(std::path::Path::new(&path)) }
 
 #[tauri::command]
@@ -247,10 +250,13 @@ async fn project_remove(entries: State<'_, Entries>, terms: State<'_, Terminals>
 }
 
 #[tauri::command]
-async fn agent_send(entries: State<'_, Entries>, entry_id: String, text: String) -> Result<(), CommandError> {
+async fn agent_send(entries: State<'_, Entries>, entry_id: String, text: String, attachments: Option<Vec<agent::Attachment>>) -> Result<(), CommandError> {
     let session = entries.0.lock().await.get(&entry_id).cloned()
         .ok_or(CommandError { code: "not_found", message: "no such entry".into() })?;
-    session.send(&text).await.map_err(Into::into)
+    match attachments.filter(|a| !a.is_empty()) {
+        Some(a) => session.send_with(&text, &a).await.map_err(Into::into),
+        None => session.send(&text).await.map_err(Into::into),
+    }
 }
 
 /// Asks the agent for a usage or context report; the answer arrives as an `entry_event`.
@@ -306,7 +312,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

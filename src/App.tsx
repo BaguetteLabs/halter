@@ -21,6 +21,8 @@ import { FilesView } from "./FilesView";
 import { paneAfterClick, paneAfterStart } from "./panes";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
+import { addAtt, shownText, type Att } from "./attach";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 
 type PCfg = { values: Record<string, string>; notices: string[] };
 const NO_CFG: PCfg = { values: {}, notices: [] };
@@ -47,6 +49,7 @@ export default function App() {
   const [termStates, setTermStates] = useState<Record<string, EntryState>>({});
   const [customizing, setCustomizing] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [atts, setAtts] = useState<Record<string, Att[]>>({});
   const [cfgError, setCfgError] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [systemDark, setSystemDark] = useState(window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -122,6 +125,21 @@ export default function App() {
   }, []);
 
   const projCfg = (selected && cfgs[findEntry(projects, selected)?.project.id ?? ""]) || NO_CFG;
+  // Files dropped from Finder become attachments on the open agent entry (story 2.3).
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selected;
+  useEffect(() => {
+    const un = getCurrentWebview().onDragDropEvent(async ({ payload }) => {
+      const id = selectedRef.current;
+      if (payload.type !== "drop" || !id) return;
+      for (const path of payload.paths) {
+        try { const a = await invoke<Att>("attachment_load", { path }); setAtts((o) => ({ ...o, [id]: addAtt(o[id] ?? [], a) })); }
+        catch (err) { setCfgError(message(err)); setTimeout(() => setCfgError(null), 6000); }
+      }
+    });
+    return () => { void un.then((f) => f()); };
+  }, []);
+
   // halter.json is re-read every two seconds, so a hand edit applies live.
   useEffect(() => {
     let stop = false;
@@ -297,11 +315,13 @@ export default function App() {
   async function send() {
     const id = selected;
     const text = (id && drafts[id]?.trim()) || "";
-    if (!id || !text || chats[id]?.busy) return;
+    const list = (id && atts[id]) || [];
+    if (!id || (!text && list.length === 0) || chats[id]?.busy) return;
     setDraft(id, "");
-    update(id, (c) => userSent(c, text));
+    setAtts((o) => ({ ...o, [id]: [] }));
+    update(id, (c) => userSent(c, shownText(text, list)));
     try {
-      await invoke("agent_send", { entryId: id, text });
+      await invoke("agent_send", { entryId: id, text: text || "See the attached files.", attachments: list });
     } catch (err) {
       update(id, (c) => withNote(c, message(err), false));
     }
@@ -351,6 +371,10 @@ export default function App() {
               live={isLive}
               draft={drafts[selected!] ?? ""}
               onDraft={(t) => setDraft(selected!, t)}
+              attachments={atts[selected!] ?? []}
+              onAttach={(a) => setAtts((o) => ({ ...o, [selected!]: addAtt(o[selected!] ?? [], a) }))}
+              onUnattach={(i) => setAtts((o) => ({ ...o, [selected!]: (o[selected!] ?? []).filter((_, n) => n !== i) }))}
+              onAttachError={(m) => { setCfgError(m); setTimeout(() => setCfgError(null), 6000); }}
               onSend={() => void send()}
               onOption={(o) => void setOption(o)}
               onOpenPane={panes === "hidden" ? undefined : (id) => selected && setPane((p) => ({ ...p, [selected]: paneAfterClick(panes, p[selected] ?? null, id) }))}

@@ -196,3 +196,27 @@ async fn mode_and_model_change_on_a_live_session() {
     assert_eq!(mode, "plan");
     assert!(model.contains("haiku"), "{model}");
 }
+
+#[tokio::test]
+#[ignore]
+async fn an_attached_image_reaches_the_agent() {
+    use halter_lib::agent::Attachment;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let session = ClaudeAdapter
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None }, tx)
+        .await
+        .expect("claude should start");
+    let img = Attachment { name: "red.png".into(), media_type: Some("image/png".into()), data: Some("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP4z8BAEiJN9aiGUQ1DSgMAkPn/Afnh+ngAAAAASUVORK5CYII=".into()), path: None };
+    session.send_with("What single color fills this image? Answer with one word.", &[img]).await.unwrap();
+    let mut text = String::new();
+    tokio::time::timeout(Duration::from_secs(90), async {
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                AgentEvent::AssistantText { text: t, .. } => text = t,
+                AgentEvent::TurnResult { .. } => break,
+                _ => {}
+            }
+        }
+    }).await.expect("reply within 90 s");
+    assert!(text.to_lowercase().contains("red"), "reply: {text:?}");
+}

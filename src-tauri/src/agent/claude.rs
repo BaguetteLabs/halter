@@ -425,6 +425,16 @@ pub fn user_message_line(text: &str) -> String {
     json!({ "type": "user", "message": { "role": "user", "content": text } }).to_string()
 }
 
+/// A user message with attachments: images become image blocks, paths go into the text.
+pub fn user_message_with(text: &str, attachments: &[super::Attachment]) -> String {
+    let mut blocks: Vec<Value> = attachments.iter().filter_map(|a| match (&a.media_type, &a.data) {
+        (Some(mt), Some(d)) => Some(json!({ "type": "image", "source": { "type": "base64", "media_type": mt, "data": d } })),
+        _ => None,
+    }).collect();
+    blocks.push(json!({ "type": "text", "text": super::text_with_paths(text, attachments) }));
+    json!({ "type": "user", "message": { "role": "user", "content": blocks } }).to_string()
+}
+
 /// The line that asks for a usage or context report.
 pub fn report_request_line(id: &str, kind: ReportKind) -> String {
     let subtype = match kind {
@@ -498,6 +508,10 @@ impl ClaudeSession {
 impl AgentSession for ClaudeSession {
     async fn send(&self, text: &str) -> Result<(), AgentError> {
         self.write_line(user_message_line(text)).await
+    }
+
+    async fn send_with(&self, text: &str, attachments: &[super::Attachment]) -> Result<(), AgentError> {
+        self.write_line(user_message_with(text, attachments)).await
     }
 
     async fn respond_permission(&self, request_id: &str, decision: PermissionDecision) -> Result<(), AgentError> {
@@ -768,6 +782,19 @@ mod tests {
         assert!(!l.contains('\n'));
         let v: Value = serde_json::from_str(&l).unwrap();
         assert_eq!(v["message"]["content"], "hi\nthere");
+    }
+
+    #[test]
+    fn user_line_with_an_image_has_an_image_block_and_the_paths() {
+        let a = [
+            super::super::Attachment { name: "p.png".into(), media_type: Some("image/png".into()), data: Some("AAA".into()), path: None },
+            super::super::Attachment { name: "t.txt".into(), path: Some("/x/t.txt".into()), ..Default::default() },
+        ];
+        let v: Value = serde_json::from_str(&user_message_with("look", &a)).unwrap();
+        let c = &v["message"]["content"];
+        assert_eq!(c[0]["type"], "image");
+        assert_eq!(c[0]["source"]["data"], "AAA");
+        assert_eq!(c[1]["text"], "look\n\nAttached files:\n- /x/t.txt");
     }
 
     fn replay(raw: &str) -> Vec<AgentEvent> {

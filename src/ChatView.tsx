@@ -11,6 +11,7 @@ import { atQuery, insertMention, mentionsIn, removeMention } from "./mentions";
 import { invoke } from "@tauri-apps/api/core";
 import { Avatar, useIdentity } from "./Avatar";
 import type { Project } from "./projects";
+import { fromBlob, type Att } from "./attach";
 
 // Two ways to copy a message: formatted (the agent's Markdown, as written) and plain (the text
 // as read, with no markup and no indentation). Your own messages are copied as typed.
@@ -136,6 +137,10 @@ export interface ChatViewProps {
   live: boolean;
   draft: string;
   onDraft: (text: string) => void;
+  attachments: Att[];
+  onAttach: (a: Att) => void;
+  onUnattach: (index: number) => void;
+  onAttachError: (message: string) => void;
   onSend: () => void;
   onResume: () => void;
   onOption: (o: SessionOption) => void;
@@ -146,7 +151,7 @@ export interface ChatViewProps {
   now: number;
 }
 
-export function ChatView({ chat, projectName, project, live, draft, onDraft, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
+export function ChatView({ chat, projectName, project, live, draft, onDraft, attachments, onAttach, onUnattach, onAttachError, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
   const [cursor, setCursor] = useState(0);
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -234,7 +239,20 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, onS
             ))}
           </div>
         )}
+        {attachments.length > 0 && (
+          <div className="chips">
+            {attachments.map((a, i) => (
+              <span key={`${a.name}-${i}`} className="chip" title={a.path ?? a.name}>📎 {a.name}<button aria-label={`Remove ${a.name}`} onClick={() => onUnattach(i)}>×</button></span>
+            ))}
+          </div>
+        )}
         <textarea
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData.files);
+            if (files.length === 0) return;
+            e.preventDefault();
+            files.forEach((f) => void fromBlob(f).then((r) => (typeof r === "string" ? onAttachError(r) : onAttach(r))));
+          }}
           ref={area}
           key={projectName}
           value={draft}
@@ -261,7 +279,7 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, onS
             // "newline" is the browser's own behavior, so the cursor and undo stay native.
           }}
         />
-        <button onClick={onSend} disabled={!live || chat.busy || !draft.trim()}>Send</button>
+        <button onClick={onSend} disabled={!live || chat.busy || (!draft.trim() && attachments.length === 0)}>Send</button>
       </footer>
     </>
   );
