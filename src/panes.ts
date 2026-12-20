@@ -1,13 +1,17 @@
-// When the subagent pane opens (story 6.4). Setting `subagent_panes`: hidden, click (default) or auto.
+// When subagent panes open (story 6.4). Setting `subagent_panes`: hidden, click (default) or auto.
+// Several panes can be open; they stack in the right column, newest last, at most MAX_PANES.
 export type PaneMode = "hidden" | "click" | "auto";
+export const MAX_PANES = 4;
 
-/** A click on a subagent row: hidden mode never opens a pane; clicking the open one closes it. */
-export function paneAfterClick(mode: PaneMode, open: string | null, clicked: string | null): string | null {
+const capped = (open: string[]): string[] => open.slice(-MAX_PANES);
+
+/** A click on a subagent row: hidden mode never opens a pane; clicking an open row closes its pane. */
+export function paneAfterClick(mode: PaneMode, open: string[], clicked: string | null): string[] {
   if (mode === "hidden" || !clicked) return open;
-  return open === clicked ? null : clicked;
+  return open.includes(clicked) ? open.filter((id) => id !== clicked) : capped([...open, clicked]);
 }
 
-/** A subagent started: only auto mode opens the pane, and only if none is open. */
-export function paneAfterStart(mode: PaneMode, open: string | null, started: string | null): string | null {
-  return mode === "auto" && started && !open ? started : open;
+/** A subagent started: only auto mode opens a pane, one for each subagent. */
+export function paneAfterStart(mode: PaneMode, open: string[], started: string | null): string[] {
+  return mode === "auto" && started && !open.includes(started) ? capped([...open, started]) : open;
 }

@@ -420,19 +420,21 @@ import { paneAfterClick, paneAfterStart } from "./panes";
 
 describe("pane setting (story 6.4)", () => {
   it("hidden never opens a pane", () => {
-    expect([paneAfterClick("hidden", null, "a"), paneAfterStart("hidden", null, "a")]).toEqual([null, null]);
+    expect([paneAfterClick("hidden", [], "a"), paneAfterStart("hidden", [], "a")]).toEqual([[], []]);
   });
 
-  it("click opens on a click, switches rows, and closes on a second click; a start opens nothing", () => {
-    expect(paneAfterClick("click", null, "a")).toBe("a");
-    expect(paneAfterClick("click", "a", "b")).toBe("b");
-    expect(paneAfterClick("click", "a", "a")).toBeNull();
-    expect(paneAfterStart("click", null, "a")).toBeNull();
+  it("click opens a pane, stacks more, and closes one on a second click; a start opens nothing", () => {
+    expect(paneAfterClick("click", [], "a")).toEqual(["a"]);
+    expect(paneAfterClick("click", ["a"], "b")).toEqual(["a", "b"]);
+    expect(paneAfterClick("click", ["a", "b"], "a")).toEqual(["b"]);
+    expect(paneAfterStart("click", [], "a")).toEqual([]);
   });
 
-  it("auto opens the first subagent by itself and leaves an open pane alone", () => {
-    expect(paneAfterStart("auto", null, "a")).toBe("a");
-    expect(paneAfterStart("auto", "a", "b")).toBe("a");
+  it("auto opens one pane for each subagent, once, up to four", () => {
+    expect(paneAfterStart("auto", [], "a")).toEqual(["a"]);
+    expect(paneAfterStart("auto", ["a"], "b")).toEqual(["a", "b"]);
+    expect(paneAfterStart("auto", ["a"], "a")).toEqual(["a"]);
+    expect(paneAfterStart("auto", ["a", "b", "c", "d"], "e")).toEqual(["b", "c", "d", "e"]);
   });
 });
 

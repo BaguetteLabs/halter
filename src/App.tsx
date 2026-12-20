@@ -64,7 +64,7 @@ export default function App() {
   const [systemDark, setSystemDark] = useState(window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [agents, setAgents] = useState<Record<string, string>>({});
   const [panes, setPanes] = useState<"hidden" | "click" | "auto">("click");
-  const [pane, setPane] = useState<Record<string, string | null>>({});
+  const [pane, setPane] = useState<Record<string, string[]>>({});
   const [windows, setWindows] = useState<LimitWindow[]>([]);
 
   const update = (id: string, f: (c: Chat) => Chat) => setChats((m) => ({ ...m, [id]: f(m[id] ?? emptyChat()) }));
@@ -213,7 +213,7 @@ export default function App() {
       const ev = payload.event;
       // "auto": the pane opens by itself for the first subagent of an entry.
       if (ev.kind === "subagent_started") {
-        setPane((p) => ({ ...p, [payload.entry_id]: paneAfterStart(panesRef.current, p[payload.entry_id] ?? null, ev.tool_use_id) }));
+        setPane((p) => ({ ...p, [payload.entry_id]: paneAfterStart(panesRef.current, p[payload.entry_id] ?? [], ev.tool_use_id) }));
       }
       if (ev.kind === "usage_report" || ev.kind === "rate_limit") setWindows((w) => mergeWindows(w, ev.windows));
       // Ask for fresh numbers after each turn, so the meters match what /context and /usage would say.
@@ -417,13 +417,13 @@ export default function App() {
   const pathCtx = useMemo(() => (curId && curPath ? { root: curPath, open: (rel: string) => openPathRef.current(curId, rel) } : null), [curId, curPath]);
   const agentName = agents[current?.entry.agent_kind ?? ""] ?? "The agent";
   const chat = (selected && chats[selected]) || emptyChat();
-  const openId = selected ? pane[selected] ?? null : null;
-  const openLine = openId ? (chat.lines.find((l) => l.role === "subagent" && l.toolUseId === openId) as SubagentLine | undefined) : undefined;
+  const openIds = selected ? pane[selected] ?? [] : [];
+  const openLines = openIds.map((id) => chat.lines.find((l) => l.role === "subagent" && l.toolUseId === id) as SubagentLine | undefined).filter((l): l is SubagentLine => !!l);
   const isLive = !!selected && live.current.has(selected) && chat.running;
 
   return (
     <OpenPathContext.Provider value={pathCtx}>
-    <main className={`app${openLine ? " with-pane" : ""}`}>
+    <main className={`app${openLines.length > 0 ? " with-pane" : ""}`}>
       <Sidebar projects={projects.map((p) => ({ ...p, name: p.name === p.path.split("/").pop() ? cfgs[p.id]?.values.name ?? p.name : p.name, color: p.color ?? cfgs[p.id]?.values.color ?? null }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onRenameEntry={(id, n) => void renameEntry(id, n)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
       <div className="main">
         {(projCfg.notices.length > 0 || settingsNotices.length > 0 || cfgError) && <div className="cfg-notice" role="status">{[...settingsNotices, ...projCfg.notices, ...(cfgError ? [cfgError] : [])].join(" ")}</div>}
@@ -448,7 +448,7 @@ export default function App() {
               onStop={() => void invoke("agent_stop", { entryId: current.entry.id })}
               onSend={() => void send()}
               onOption={(o) => void setOption(o)}
-              onOpenPane={panes === "hidden" ? undefined : (id) => selected && setPane((p) => ({ ...p, [selected]: paneAfterClick(panes, p[selected] ?? null, id) }))}
+              onOpenPane={panes === "hidden" ? undefined : (id) => selected && setPane((p) => ({ ...p, [selected]: paneAfterClick(panes, p[selected] ?? [], id) }))}
               onResume={() => void startSession(selected!, current.project.path)}
               onAnswer={(l, d, ok) => void answer(l, d, ok)}
               mode={mode}
@@ -480,8 +480,12 @@ export default function App() {
         />
       )}
       {showSettings && <SettingsPanel values={cfg} onChange={(k, v) => void changeSetting(k, v)} onClose={() => setShowSettings(false)} error={settingsError} />}
-      {openLine && selected && (
-        <SubagentPane line={openLine} chat={chat} mode={mode} now={now} onClose={() => setPane((p) => ({ ...p, [selected]: null }))} onAnswer={(l, d, ok) => void answer(l, d, ok)} />
+      {openLines.length > 0 && selected && (
+        <div className="pane-stack">
+          {openLines.map((line) => (
+            <SubagentPane key={line.toolUseId} line={line} chat={chat} mode={mode} now={now} onClose={() => setPane((p) => ({ ...p, [selected]: (p[selected] ?? []).filter((id) => id !== line.toolUseId) }))} onAnswer={(l, d, ok) => void answer(l, d, ok)} />
+          ))}
+        </div>
       )}
     </main>
     </OpenPathContext.Provider>

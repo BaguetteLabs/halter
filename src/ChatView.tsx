@@ -153,14 +153,29 @@ function SelectionReply({ onQuote }: { onQuote: (text: string) => void }) {
   );
 }
 
-export function Lines({ chat, mode, now, onAnswer, onOpenPane, onQuote }: {
+export function Lines({ chat, mode, now, onAnswer, onOpenPane, onQuote, resetKey }: {
   chat: Chat; mode: ThinkingMode; now: number;
   onAnswer: (line: ToolLine, d: PermissionDecision, allowed: boolean) => void;
   onOpenPane?: (toolUseId: string | null) => void;
   onQuote?: (text: string) => void;
+  /** A new value (the entry changed) scrolls to the end, like reopening the app. */
+  resetKey?: string;
 }) {
+  const box = useRef<HTMLElement>(null);
+  const stick = useRef(true);
+  const [away, setAway] = useState(false);
+  const toEnd = () => { const el = box.current; if (el) el.scrollTop = el.scrollHeight; };
+  useEffect(() => { stick.current = true; setAway(false); toEnd(); }, [resetKey]);
+  // Follow new messages while the reader is at the end; stay put when they have scrolled up.
+  useEffect(() => { if (stick.current) toEnd(); });
   return (
-      <section className="chat">
+      <section className="chat" ref={box} onScroll={(e) => {
+        const el = e.currentTarget;
+        const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        stick.current = atEnd;
+        setAway((was) => (was === !atEnd ? was : !atEnd));
+      }}>
+        {away && <div className="to-end"><button title="Scroll to the latest message" onClick={() => { stick.current = true; setAway(false); toEnd(); }}>↓ Latest</button></div>}
         {chat.lines.map((l) => {
           const time = <time className="at">{clock(l.at)}</time>;
           if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} onAnswer={(d, ok) => onAnswer(l, d, ok)} /></div>;
@@ -259,7 +274,7 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
         )}
         {live && <button title="End this agent's session. You can resume it." onClick={onStop}>Stop</button>}
       </EntryHeader>
-      <Lines chat={chat} mode={mode} now={now} onAnswer={onAnswer} onOpenPane={onOpenPane} onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
+      <Lines chat={chat} mode={mode} now={now} onAnswer={onAnswer} onOpenPane={onOpenPane} resetKey={project.id + entryLabel} onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
       <SelectionReply onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
       {chat.exited && (
         <div className="ended">
