@@ -65,3 +65,14 @@ covers = []
 after = [1, 2, 3, 4, 5]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Several resizable panes"
+description = "Stacks one pane per subagent in auto mode, up to four, with a global column width and draggable borders between panes."
+verify = "Two subagents show two panes; dragging resizes them; the width survives a restart."
+covers = []
+after = ['6.4']
+hitl = false
+risk = "low"

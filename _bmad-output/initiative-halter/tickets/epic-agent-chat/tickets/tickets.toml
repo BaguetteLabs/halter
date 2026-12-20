@@ -153,3 +153,47 @@ covers = []
 after = [4, 5, 6, 7, 8, 9, 10, 11, 13, 14]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 15
+type = "story"
+title = "Question card for the agent's question tool"
+description = "Shows the agent's `AskUserQuestion` request as option buttons with an Other field and sends the answers back in the tool's answer format."
+verify = "Asking the agent a two-question prompt shows buttons; sending answers makes the agent repeat them; a live test covers the wire format."
+covers = []
+after = ['1.9']
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 16
+type = "story"
+title = "Plan card for plan mode"
+description = "Shows the plan from `ExitPlanMode` as rendered Markdown with Approve plan and Keep planning, and wraps long diff lines."
+verify = "A plan-mode reply shows a card with both buttons; a long Write diff wraps instead of scrolling sideways."
+covers = []
+after = ['1.9']
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 17
+type = "story"
+title = "Stop an agent and `/exit`"
+description = "Adds a Stop button in the entry header and ends the session when `/exit` or `/quit` is sent, then offers Resume."
+verify = "Clicking Stop or sending `/exit` ends the session; Resume continues it; a late stop never signals another process."
+covers = []
+after = ['1.10']
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 18
+type = "story"
+title = "Follow the latest message"
+description = "Keeps the feed at the end while the reader is there, shows a Latest button at the bottom right when scrolled away, and opens every conversation at its end."
+verify = "Scrolling up shows the button and new messages do not pull the view; reopening the app shows the end of each conversation."
+covers = []
+after = []
+hitl = false
+risk = "low"

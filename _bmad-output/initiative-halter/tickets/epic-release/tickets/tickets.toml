@@ -87,3 +87,14 @@ covers = []
 after = [1, 2, 7, 3, 4, 5, 8]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 9
+type = "story"
+title = "App icon"
+description = "Uses the rope h on a dark tile as the app icon, generated from `design/icon.svg`."
+verify = "The built app shows the rope h in the Dock and Finder."
+covers = []
+after = [1]
+hitl = false
+risk = "low"

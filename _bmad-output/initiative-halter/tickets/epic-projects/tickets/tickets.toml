@@ -76,3 +76,25 @@ covers = []
 after = [1, 2, 3, 4, 5, 6]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Rename entries"
+description = "Lets a user rename an agent, terminal or Files entry by double-click, in the header or from the context menu; an empty name restores the default."
+verify = "A renamed entry keeps its name after a restart; clearing the name brings the numbered label back."
+covers = []
+after = ['3.2']
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Sidebar add menu and row layout"
+description = "Replaces four hover buttons with one add button and a menu, and fixes the hidden project name and sideways overflow."
+verify = "The project name always shows; the add menu offers New agent, Files and Terminal; the sidebar never scrolls sideways."
+covers = []
+after = []
+hitl = false
+risk = "low"

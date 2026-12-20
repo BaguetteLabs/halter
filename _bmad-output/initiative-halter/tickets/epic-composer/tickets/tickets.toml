@@ -76,3 +76,36 @@ covers = []
 after = [1, 2, 3, 4, 5, 6]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Reply to a message or a selection"
+description = "Adds a Reply button on selected agent text and on each agent message; the quote shows as a chip above the input and is sent as a Markdown quote."
+verify = "Selecting text and clicking Reply shows a clipped quote chip; the agent receives the quote before the answer; a failed send restores it."
+covers = []
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Entry header and composer layout"
+description = "Moves project identity, entry name, path, Mode, Model and Stop into one header; puts quote, mention and attachment chips in rows above the text field."
+verify = "No project name above the prompt; chips never hide the selectors; a long quote stays inside the window."
+covers = []
+after = ['3.5']
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Send button explains why it is off"
+description = "Dims the Send button when the agent waits for an answer or has ended, with a line naming the reason."
+verify = "With an approval pending, Send looks disabled and the line says why."
+covers = []
+after = []
+hitl = false
+risk = "low"

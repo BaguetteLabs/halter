@@ -65,3 +65,58 @@ covers = []
 after = [1, 2, 3, 4, 6]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Mac editing keys in the terminal"
+description = "Translates Option and Cmd arrows and Backspace to shell editing keys, and adds copy, paste, select all and clear."
+verify = "Option+Left and Right move by word; Cmd+C copies a selection; Cmd+V pastes once."
+covers = []
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Terminal replay stays silent"
+description = "Ignores terminal replies produced while old output is replayed and paints the terminal background in the theme color."
+verify = "Switching away and back leaves the prompt clean; resizing leaves no black bar."
+covers = []
+after = [2]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Shell integration: prompt markers for zsh"
+description = "Starts zsh with a hook that reports prompt and command boundaries, wraps the user's startup files, and turns off with a setting."
+verify = "A live test sees the markers; with the setting off the terminal behaves as before."
+covers = []
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Click to place the cursor"
+description = "Moves the cursor in the command line to the clicked column using the prompt markers."
+verify = "Clicking inside a typed command moves the cursor there; with no markers the click does nothing."
+covers = []
+after = ['4.9']
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 11
+type = "story"
+title = "Select and edit text in the command line"
+description = "Experimental: Shift+arrow selection with copy, cut and replace in the command line; dropped if it misplaces the cursor."
+verify = "Selecting a word and typing replaces it; multi-line and wide characters stay correct, else the story is dropped."
+covers = []
+after = ['4.10']
+hitl = false
+risk = "low"

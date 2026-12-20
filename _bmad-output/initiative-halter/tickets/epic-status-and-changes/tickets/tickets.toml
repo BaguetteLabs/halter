@@ -65,3 +65,14 @@ covers = []
 after = [1, 2, 3, 4, 5]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Credit each change to its own agent"
+description = "Names the agent that made each file change in the tooltip and status bar, whichever entry is open."
+verify = "A change by Claude Code reads 'Changed by Claude Code' in a Files entry."
+covers = []
+after = ['7.4']
+hitl = false
+risk = "low"

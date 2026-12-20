@@ -98,3 +98,47 @@ covers = []
 after = [1, 2, 3, 4, 6, 7, 8, 9]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 10
+type = "story"
+title = "File icons in the tree"
+description = "Shows colored badges and glyphs by file type and tinted folder icons."
+verify = "Source, config, image, lock and git files and well-known folders show distinct icons."
+covers = []
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 11
+type = "story"
+title = "Tree filter, collapse and expand, remembered folders"
+description = "Adds a name filter and collapse and expand all buttons, remembers open folders per project, and opens the folders to a path clicked in chat."
+verify = "Open folders survive a restart; the filter lists matches; a nested path from the chat is revealed."
+covers = []
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 12
+type = "story"
+title = "Line numbers and tooltips for large files and dots"
+description = "Shows true line numbers in the chunked large-file view with a margin, and shows change-dot tooltips at once without clipping."
+verify = "Jumping to the middle of a large file shows matching numbers; the dot tooltip is fully visible."
+covers = []
+after = ['5.6']
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 13
+type = "story"
+title = "Open in editor"
+description = "Adds an Open in editor button, an app picker in Settings listing installed apps, and a warning for programs and scripts."
+verify = "The chosen app opens the file; empty means the system default; a `.sh` file shows a warning card."
+covers = []
+after = [1]
+hitl = false
+risk = "low"
