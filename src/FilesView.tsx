@@ -5,6 +5,7 @@ import { Markdown } from "./markdown";
 import { formatSize, isMarkdown, langOf } from "./lang";
 import { markFor, tip, type Mark } from "./marks";
 import { MAX_ROWS, delimiterFor, parseCsv } from "./csv";
+import { FileIcon, FolderIcon } from "./fileIcons";
 
 interface Node { name: string; rel: string; is_dir: boolean }
 interface View { kind: "text" | "binary" | "image" | "large"; text: string; size: number; truncated: boolean; media_type: string | null; data: string | null }
@@ -86,31 +87,45 @@ function Table({ text, delim }: { text: string; delim: string }) {
   );
 }
 
-function Branch({ root, rel, depth, open, onOpen, marks, reveal, version }: { root: string; rel: string; depth: number; open: string | null; onOpen: (rel: string) => void; marks: Record<string, Mark>; reveal: string | null; version: number }) {
+type Tip = { text: string; x: number; y: number } | null;
+
+function Branch({ root, rel, depth, open, onOpen, marks, reveal, version, expanded, toggle, onTip }: { root: string; rel: string; depth: number; open: string | null; onOpen: (rel: string) => void; marks: Record<string, Mark>; reveal: string | null; version: number; expanded: Record<string, boolean>; toggle: (rel: string, on?: boolean) => void; onTip: (t: Tip) => void }) {
   const [nodes, setNodes] = useState<Node[] | null>(null);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   // The list is read again whenever the watcher reports a change, so new files show up at once.
   useEffect(() => { void invoke<Node[]>("files_tree", { path: root, rel }).then(setNodes).catch(() => setNodes([])); }, [root, rel, version]);
   // A file opened from the chat opens the folders on its way, so its place in the tree shows.
   useEffect(() => {
     if (!reveal || !nodes) return;
-    const open = nodes.filter((n) => n.is_dir && reveal.startsWith(n.rel + "/")).map((n) => n.rel);
-    if (open.length > 0) setExpanded((old) => ({ ...old, ...Object.fromEntries(open.map((r) => [r, true])) }));
+    for (const n of nodes) if (n.is_dir && reveal.startsWith(n.rel + "/") && !expanded[n.rel]) toggle(n.rel, true);
   }, [reveal, nodes]);
   if (!nodes) return null;
   return (
     <ul className="tree">
-      {nodes.map((n) => (
-        <li key={n.rel}>
-          <div ref={(el) => { if (el && reveal === n.rel && el.dataset.revealed !== reveal) { el.dataset.revealed = reveal; el.scrollIntoView({ block: "nearest" }); } }} className={`node${n.rel === open ? " on" : ""}`} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => (n.is_dir ? setExpanded({ ...expanded, [n.rel]: !expanded[n.rel] }) : onOpen(n.rel))}>
-            <span className="caret">{n.is_dir ? (expanded[n.rel] ? "▾" : "▸") : ""}</span>{n.name}{(() => { const m = markFor(n.rel, n.is_dir, marks); return m ? <span className="change-dot" data-tip={tip(m)} aria-label={tip(m)} /> : null; })()}
-          </div>
-          {n.is_dir && expanded[n.rel] && <Branch root={root} rel={n.rel} depth={depth + 1} open={open} onOpen={onOpen} marks={marks} reveal={reveal} version={version} />}
-        </li>
-      ))}
+      {nodes.map((n) => {
+        const m = markFor(n.rel, n.is_dir, marks);
+        return (
+          <li key={n.rel}>
+            <div ref={(el) => { if (el && reveal === n.rel && el.dataset.revealed !== reveal) { el.dataset.revealed = reveal; el.scrollIntoView({ block: "nearest" }); } }} className={`node${n.rel === open ? " on" : ""}`} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => (n.is_dir ? toggle(n.rel) : onOpen(n.rel))}>
+              <span className="caret">{n.is_dir ? (expanded[n.rel] ? "▾" : "▸") : ""}</span>
+              {n.is_dir ? <FolderIcon name={n.name} open={!!expanded[n.rel]} /> : <FileIcon name={n.name} />}
+              <span className="node-name">{n.name}</span>
+              {m && <span className="change-dot" aria-label={tip(m)} onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); onTip({ text: tip(m), x: r.right + 8, y: r.top + r.height / 2 }); }} onMouseLeave={() => onTip(null)} />}
+            </div>
+            {n.is_dir && expanded[n.rel] && <Branch root={root} rel={n.rel} depth={depth + 1} open={open} onOpen={onOpen} marks={marks} reveal={reveal} version={version} expanded={expanded} toggle={toggle} onTip={onTip} />}
+          </li>
+        );
+      })}
     </ul>
   );
 }
+
+const treeKey = (cwd: string) => `halter.tree.${cwd}`;
+function savedFolders(cwd: string): Record<string, boolean> {
+  try { return Object.fromEntries((JSON.parse(localStorage.getItem(treeKey(cwd)) ?? "[]") as string[]).map((r) => [r, true])); } catch { return {}; }
+}
+
+const Collapse = () => <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 5.500l5 -3 5 3M3 10.500l5 3 5 -3" fill="none" stroke="currentColor" strokeWidth="1.300" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+const Expand = () => <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 2.500l5 3 5 -3M3 13.500l5 -3 5 3" fill="none" stroke="currentColor" strokeWidth="1.300" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 /** The Files entry: a tree on the left, a read-only viewer on the right (story 5.1). */
 export function FilesView({ cwd, request, marks, onRequestHandled }: { cwd: string; request?: { rel: string; n: number } | null; marks?: Record<string, Mark>; onRequestHandled?: () => void }) {
@@ -120,6 +135,23 @@ export function FilesView({ cwd, request, marks, onRequestHandled }: { cwd: stri
   const [preview, setPreview] = useState(true);
   const [asText, setAsText] = useState(false);
   const [reveal, setReveal] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => savedFolders(cwd));
+  const [filter, setFilter] = useState("");
+  const [index, setIndex] = useState<string[] | null>(null);
+  const [tipAt, setTipAt] = useState<Tip>(null);
+  // The open folders are remembered for each project.
+  useEffect(() => { setExpanded(savedFolders(cwd)); setFilter(""); setIndex(null); }, [cwd]);
+  const remember = (next: Record<string, boolean>) => { try { localStorage.setItem(treeKey(cwd), JSON.stringify(Object.keys(next).filter((k) => next[k]))); } catch { /* storage full or blocked: the tree still works */ } return next; };
+  const toggle = (rel: string, on?: boolean) => setExpanded((old) => remember({ ...old, [rel]: on ?? !old[rel] }));
+  const loadIndex = () => index ? Promise.resolve(index) : invoke<string[]>("project_index", { path: cwd }).then((l) => { setIndex(l); return l; }).catch(() => [] as string[]);
+  const expandAll = () => void loadIndex().then((l) => {
+    const dirs: Record<string, boolean> = {};
+    for (const p of l) { const parts = p.split("/"); for (let i = 1; i < parts.length; i++) dirs[parts.slice(0, i).join("/")] = true; }
+    setExpanded(remember(dirs));
+  });
+  const collapseAll = () => setExpanded(remember({}));
+  useEffect(() => { if (filter.trim()) void loadIndex(); }, [filter]);
+  const matches = filter.trim() && index ? index.filter((p) => p.toLowerCase().includes(filter.trim().toLowerCase())).slice(0, 300) : null;
   const version = Object.values(marks ?? {}).reduce((sum, m) => sum + m.at, 0);
   const pane = useRef<HTMLDivElement>(null);
   // Raw and Preview keep the reading position: the share scrolled is carried over (story 5.3).
@@ -147,7 +179,24 @@ export function FilesView({ cwd, request, marks, onRequestHandled }: { cwd: stri
 
   return (
     <div className="files">
-      <div className="files-tree"><Branch root={cwd} rel="" depth={0} open={open} onOpen={(r) => { setReveal(null); setOpen(r); }} marks={marks ?? {}} reveal={reveal} version={version} /></div>
+      <div className="files-side">
+        <div className="tree-bar">
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setFilter(""); }} placeholder="Filter files" aria-label="Filter files by name" spellCheck={false} />
+          <button title="Collapse all folders" aria-label="Collapse all folders" onClick={collapseAll}><Collapse /></button>
+          <button title="Expand all folders" aria-label="Expand all folders" onClick={expandAll}><Expand /></button>
+        </div>
+        <div className="files-tree" onScroll={() => setTipAt(null)}>
+          {matches ? (
+            <ul className="tree">
+              {matches.map((p) => { const name = p.slice(p.lastIndexOf("/") + 1); const dir = p.slice(0, p.length - name.length); return (
+                <li key={p}><div className={`node${p === open ? " on" : ""}`} style={{ paddingLeft: 8 }} onClick={() => { setReveal(null); setOpen(p); }} title={p}><FileIcon name={name} /><span className="node-name">{name}</span>{dir && <span className="node-dir">{dir}</span>}</div></li>
+              ); })}
+              {matches.length === 0 && <li className="empty">No file matches.</li>}
+            </ul>
+          ) : <Branch root={cwd} rel="" depth={0} open={open} onOpen={(r) => { setReveal(null); setOpen(r); }} marks={marks ?? {}} reveal={reveal} version={version} expanded={expanded} toggle={toggle} onTip={setTipAt} />}
+        </div>
+        {tipAt && <div className="fixed-tip" style={{ left: tipAt.x, top: tipAt.y }}>{tipAt.text}</div>}
+      </div>
       <div className="files-view" ref={pane}>
         {!open && <p className="empty">Choose a file in the tree.</p>}
         {open && (
@@ -160,7 +209,7 @@ export function FilesView({ cwd, request, marks, onRequestHandled }: { cwd: stri
             <button title="Open this file in your editor (set in Settings), or the system default" onClick={() => void invoke("open_in_editor", { path: cwd, rel: open }).catch((e) => setError((e as { message?: string }).message ?? String(e)))}>Open in editor</button>
           </div>
         )}
-        {error && <p className="empty">{error}</p>}
+        {error && <div className="warn-card" role="alert"><b>⚠ {open ? "Could not open this file" : "Problem"}</b><span>{error}</span><button aria-label="Dismiss" onClick={() => setError(null)}>×</button></div>}
         {view?.kind === "binary" && <p className="empty">Binary file ({formatSize(view.size)}).</p>}
         {view?.kind === "image" && view.data && <div className="img-view"><img src={`data:${view.media_type};base64,${view.data}`} alt={open ?? ""} /></div>}
         {view?.kind === "large" && open && <BigText cwd={cwd} rel={open} size={view.size} />}

@@ -272,6 +272,18 @@ fn file_lines_before(path: String, rel: String, offset: u64) -> Result<u64, Comm
     files::lines_before(std::path::Path::new(&path), &rel, offset).map_err(|message| CommandError { code: "invalid_path", message })
 }
 
+/// Every file of a project (the same list the mention picker searches), for the tree's filter.
+#[tauri::command(async)]
+fn project_index(path: String) -> Vec<String> {
+    files::list(std::path::Path::new(&path))
+}
+
+/// The applications installed on this Mac, for the editor choice in Settings.
+#[tauri::command(async)]
+fn installed_apps() -> Vec<String> {
+    files::installed_apps()
+}
+
 #[tauri::command(async)]
 fn open_in_editor(store: State<'_, Arc<settings::Store>>, path: String, rel: String) -> Result<(), CommandError> {
     let editor = store.get().0.editor;
@@ -377,7 +389,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, watch_projects, sync_status, sync_set, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, file_chunk, file_lines_before, open_in_editor, entry_rename, agent_stop, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, watch_projects, sync_status, sync_set, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, file_chunk, file_lines_before, open_in_editor, project_index, installed_apps, entry_rename, agent_stop, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

@@ -286,8 +286,6 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 /* xterm paints its scroll area black; keep it the theme color so a resize leaves no black bar. */
 .term .xterm, .term .xterm-viewport, .term .xterm-screen { background-color: var(--bg) !important; }
 
-.change-dot { position: relative; }
-.change-dot:hover::after { content: attr(data-tip); position: absolute; left: 14px; top: -6px; white-space: nowrap; z-index: 40; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.3); pointer-events: none; }
 .big-chunk { display: flex; }
 .big-chunk .gutter { flex: none; text-align: right; color: var(--muted); user-select: none; padding-right: 0; border-right: 1px solid var(--line); background: var(--sidebar); }
 .big-text pre { margin: 0; }
@@ -301,3 +299,23 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .pane-stack { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--line); }
 .pane-stack .pane { flex: 1 1 0; border-left: 0; border-bottom: 1px solid var(--line); min-height: 0; }
 .pane-stack .pane:last-child { border-bottom: 0; }
+
+/* Tree toolbar, icons, filter results, fixed tooltip, warning card */
+.files { grid-template-columns: 260px 1fr; }
+.files-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--sidebar); }
+.files-side .files-tree { border-right: 0; flex: 1; min-height: 0; }
+.tree-bar { display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.tree-bar input { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 3px 8px; }
+.tree-bar button { padding: 2px 6px; display: grid; place-items: center; }
+.node { display: flex; align-items: center; gap: 5px; }
+.node-name { overflow: hidden; text-overflow: ellipsis; }
+.node-dir { color: var(--muted); font-size: 11px; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.ficon { width: 15px; height: 15px; flex: none; }
+.caret { flex: none; width: 1em; }
+.fixed-tip { position: fixed; transform: translateY(-50%); z-index: 100; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.3); pointer-events: none; white-space: nowrap; }
+.warn-card { display: flex; align-items: center; gap: 10px; margin: 12px 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid #d9a21a; border-left-width: 4px; background: color-mix(in srgb, #f0b429 16%, var(--panel)); }
+.warn-card span { flex: 1; }
+.warn-card button { border: 0; background: transparent; font-size: 16px; line-height: 1; cursor: pointer; }
+.big-chunk .gutter { padding: 0 10px 0 14px; }
+.cm-lineNumbers .cm-gutterElement { padding: 0 10px 0 14px !important; }
+.project-name { padding-block: 3px; margin-block: -3px; }

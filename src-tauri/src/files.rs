@@ -194,6 +194,37 @@ pub fn lines_before(root: &Path, rel: &str, offset: u64) -> Result<u64, String> 
 
 const PROGRAM_EXTENSIONS: &[&str] = &["app", "command", "tool", "sh", "zsh", "bash", "pkg", "dmg", "scpt", "workflow", "terminal", "jar", "action", "osax", "prefpane", "webloc"];
 
+/// Names of the applications installed on this Mac, for the editor choice: every `.app` folder in the
+/// usual places, one level deep, without the extension, sorted.
+pub fn installed_apps() -> Vec<String> {
+    let mut dirs = vec![
+        std::path::PathBuf::from("/Applications"),
+        std::path::PathBuf::from("/Applications/Utilities"),
+        std::path::PathBuf::from("/System/Applications"),
+        std::path::PathBuf::from("/System/Applications/Utilities"),
+    ];
+    if let Some(home) = std::env::var_os("HOME") { dirs.push(std::path::Path::new(&home).join("Applications")); }
+    let mut out = Vec::new();
+    let mut more = Vec::new();
+    for d in &dirs {
+        let Ok(rd) = std::fs::read_dir(d) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if let Some(app) = name.strip_suffix(".app") { out.push(app.to_string()); }
+            else if e.path().is_dir() && !dirs.contains(&e.path()) { more.push(e.path()); } // a vendor folder such as /Applications/JetBrains
+        }
+    }
+    for d in more {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            if let Some(app) = e.file_name().to_string_lossy().strip_suffix(".app") { out.push(app.to_string()); }
+        }
+    }
+    out.sort_by_key(|n| n.to_lowercase());
+    out.dedup();
+    out
+}
+
 /// A file the system would run when opened: it has an execute bit, or a program-like extension.
 fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
@@ -224,6 +255,13 @@ mod tests {
             std::fs::write(p, "x").unwrap();
         }
         t
+    }
+
+    #[test]
+    fn installed_apps_lists_system_apps_without_the_extension() {
+        let apps = installed_apps();
+        assert!(apps.iter().any(|a| a == "Safari" || a == "Finder"));
+        assert!(apps.iter().all(|a| !a.ends_with(".app")));
     }
 
     #[test]
