@@ -34,6 +34,9 @@ export function TerminalView({ entryId, cwd, onExit }: { entryId: string; cwd: s
     fit.fit();
 
     let alive = true;
+    // Terminal replies (cursor position, colors, device attributes) generated while the old output is
+    // replayed belong to the past: sent to the shell, they would land in the prompt as typed text.
+    let replaying = true;
     const unlisten: Promise<() => void>[] = [];
     unlisten.push(listen<{ entry_id: string; data: string }>("term_output", ({ payload }) => {
       if (payload.entry_id === entryId) term.write(fromBase64(payload.data));
@@ -45,8 +48,9 @@ export function TerminalView({ entryId, cwd, onExit }: { entryId: string; cwd: s
     }));
     // Start the shell, or get what it printed while this view was closed.
     void Promise.all(unlisten).then(() => invoke<string>("term_start", { entryId, cwd, cols: term.cols, rows: term.rows })).then((replay) => {
-      if (alive && replay) term.write(fromBase64(replay));
-    }).catch((err) => term.write(`\r\n${(err as { message?: string }).message ?? String(err)}\r\n`));
+      if (alive && replay) term.write(fromBase64(replay), () => { replaying = false; });
+      else replaying = false;
+    }).catch((err) => { replaying = false; term.write(`\r\n${(err as { message?: string }).message ?? String(err)}\r\n`); });
 
     // A shell that ended while this view was closed still shows its exit line.
     void invoke<{ exited: boolean; exit_code: number | null } | null>("term_status", { entryId }).then((s) => {
@@ -56,6 +60,7 @@ export function TerminalView({ entryId, cwd, onExit }: { entryId: string; cwd: s
     const data = term.onData((d) => {
       // After the shell ended, Return starts a new one.
       if (d === "\r" && exitRef.current !== undefined) { restart(); return; }
+      if (replaying) return;
       void invoke("term_write", { entryId, data: d });
     });
     const ro = new ResizeObserver(() => {

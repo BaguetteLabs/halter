@@ -282,3 +282,6 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .q-options button.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .q-options button.on span { color: inherit; opacity: .8; }
 .question input { font: inherit; width: 100%; box-sizing: border-box; }
+
+/* xterm paints its scroll area black; keep it the theme color so a resize leaves no black bar. */
+.term .xterm, .term .xterm-viewport, .term .xterm-screen { background-color: var(--bg) !important; }
