@@ -232,3 +232,7 @@ footer textarea:focus { outline: none; border-color: var(--project, var(--accent
 .path-link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline dotted; }
 
 .change-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+
+.sel-reply { position: fixed; z-index: 20; transform: translateX(-100%); background: var(--accent); color: var(--accent-fg); border: none; border-radius: 6px; padding: 3px 9px; cursor: pointer; font: inherit; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.quote-chip { display: flex; gap: 8px; align-items: center; border-left: 3px solid var(--accent); background: var(--panel); color: var(--muted); padding: 4px 8px; border-radius: 4px; margin-bottom: 6px; }
+.quote-chip span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -13,13 +13,16 @@ import { Avatar, useIdentity } from "./Avatar";
 import type { Project } from "./projects";
 import { fromBlob, type Att } from "./attach";
 import { PathText } from "./OpenPath";
+import { quotePreview } from "./quote";
+import { selectionText } from "./copy";
 
 // Two ways to copy a message: formatted (the agent's Markdown, as written) and plain (the text
 // as read, with no markup and no indentation). Your own messages are copied as typed.
-function CopyMessage({ line }: { line: { id: number; role: string; text?: string } }) {
+function CopyMessage({ line, onQuote }: { line: { id: number; role: string; text?: string }; onQuote?: (text: string) => void }) {
   if (line.role !== "agent") return <span className="copy-set"><CopyButton getText={() => line.text ?? ""} /></span>;
   return (
     <span className="copy-set">
+      {onQuote && <button className="copy" title="Reply to this message" onClick={() => onQuote(line.text ?? "")}>Reply</button>}
       <CopyButton label="Copy" title="Copy with formatting (Markdown)" getText={() => line.text ?? ""} />
       <CopyButton
         label="Plain"
@@ -112,10 +115,35 @@ function Subagent({ line, now, onOpen }: { line: SubagentLine; now: number; onOp
   );
 }
 
-export function Lines({ chat, mode, now, onAnswer, onOpenPane }: {
+/** A small "Reply" button next to selected text in an agent message. */
+function SelectionReply({ onQuote }: { onQuote: (text: string) => void }) {
+  const [at, setAt] = useState<{ x: number; y: number; text: string } | null>(null);
+  useEffect(() => {
+    const check = () => {
+      const sel = window.getSelection();
+      const node = sel?.anchorNode?.parentElement;
+      if (!sel || sel.isCollapsed || !node?.closest(".chat .entry .md")) { setAt(null); return; }
+      const r = sel.getRangeAt(0).getBoundingClientRect();
+      const text = selectionText(sel).trim();
+      setAt(text ? { x: Math.min(r.right, window.innerWidth - 80), y: r.bottom + 4, text } : null);
+    };
+    document.addEventListener("selectionchange", check);
+    return () => document.removeEventListener("selectionchange", check);
+  }, []);
+  if (!at) return null;
+  return (
+    <button className="sel-reply" style={{ left: at.x, top: at.y }}
+      onMouseDown={(e) => { e.preventDefault(); onQuote(at.text); window.getSelection()?.removeAllRanges(); }}>
+      ↩ Reply
+    </button>
+  );
+}
+
+export function Lines({ chat, mode, now, onAnswer, onOpenPane, onQuote }: {
   chat: Chat; mode: ThinkingMode; now: number;
   onAnswer: (line: ToolLine, d: PermissionDecision, allowed: boolean) => void;
   onOpenPane?: (toolUseId: string | null) => void;
+  onQuote?: (text: string) => void;
 }) {
   return (
       <section className="chat">
@@ -125,7 +153,7 @@ export function Lines({ chat, mode, now, onAnswer, onOpenPane }: {
           if (l.role === "thinking") return mode === "hidden" ? null : <div key={l.id} className="entry">{time}<Thinking line={l} mode={mode} now={now} /></div>;
           if (l.role === "subagent") return <div key={l.id} className="entry">{time}<Subagent line={l} now={now} onOpen={onOpenPane} /></div>;
           if (l.role === "divider") return <div key={l.id} className="divider"><span>{l.label} · {clock(l.at)}</span></div>;
-          return <div key={l.id} data-line={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}{l.role !== "note" && <CopyMessage line={l} />}</div>;
+          return <div key={l.id} data-line={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}{l.role !== "note" && <CopyMessage line={l} onQuote={l.role === "agent" ? onQuote : undefined} />}</div>;
         })}
       </section>
   );
@@ -142,6 +170,9 @@ export interface ChatViewProps {
   onAttach: (a: Att) => void;
   onUnattach: (index: number) => void;
   onAttachError: (message: string) => void;
+  quote: string;
+  onQuote: (text: string) => void;
+  onClearQuote: () => void;
   onSend: () => void;
   onResume: () => void;
   onOption: (o: SessionOption) => void;
@@ -152,7 +183,7 @@ export interface ChatViewProps {
   now: number;
 }
 
-export function ChatView({ chat, projectName, project, live, draft, onDraft, attachments, onAttach, onUnattach, onAttachError, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
+export function ChatView({ chat, projectName, project, live, draft, onDraft, attachments, onAttach, onUnattach, onAttachError, quote, onQuote, onClearQuote, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
   const [cursor, setCursor] = useState(0);
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -185,7 +216,8 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
 
   return (
     <>
-      <Lines chat={chat} mode={mode} now={now} onAnswer={onAnswer} onOpenPane={onOpenPane} />
+      <Lines chat={chat} mode={mode} now={now} onAnswer={onAnswer} onOpenPane={onOpenPane} onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
+      <SelectionReply onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
       <div className="idbar" style={{ ["--project" as string]: identity.color }}>
         <Avatar project={project} size={16} /><b>{projectName}</b>
       </div>
@@ -238,6 +270,12 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
             {mentionsIn(draft).map((m) => (
               <span key={m} className="chip" title={m}>@{m.split("/").pop()}<button aria-label={`Remove ${m}`} onClick={() => onDraft(removeMention(draft, m))}>×</button></span>
             ))}
+          </div>
+        )}
+        {quote && (
+          <div className="quote-chip" role="note">
+            <span>↩ {quotePreview(quote)}</span>
+            <button aria-label="Remove the quote" onClick={onClearQuote}>×</button>
           </div>
         )}
         {attachments.length > 0 && (

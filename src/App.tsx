@@ -23,6 +23,7 @@ import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 import { addAtt, shownText, type Att } from "./attach";
 import { OpenPathContext } from "./OpenPath";
+import { withQuote } from "./quote";
 import { mergeTouched, withAgents } from "./marks";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
@@ -53,6 +54,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [touched, setTouched] = useState<Record<string, Record<string, number>>>({});
   const [fileReq, setFileReq] = useState<Record<string, { rel: string; n: number }>>({});
+  const [quotes, setQuotes] = useState<Record<string, string>>({});
   const [atts, setAtts] = useState<Record<string, Att[]>>({});
   const [settingsNotices, setSettingsNotices] = useState<string[]>([]);
   const [cfgError, setCfgError] = useState<string | null>(null);
@@ -359,13 +361,16 @@ export default function App() {
     const text = (id && drafts[id]?.trim()) || "";
     const list = (id && atts[id]) || [];
     if (!id || (!text && list.length === 0) || chats[id]?.busy) return;
+    const quote = quotes[id];
+    setQuotes((o) => ({ ...o, [id]: "" }));
     setDraft(id, "");
     setAtts((o) => ({ ...o, [id]: [] }));
-    update(id, (c) => userSent(c, shownText(text, list)));
+    update(id, (c) => userSent(c, shownText(withQuote(quote, text), list)));
     try {
-      await invoke("agent_send", { entryId: id, text: text || "See the attached files.", attachments: list });
+      await invoke("agent_send", { entryId: id, text: withQuote(quote, text || "See the attached files."), attachments: list });
     } catch (err) {
       setAtts((o) => ({ ...o, [id]: [...list, ...(o[id] ?? [])] }));
+      if (quote) setQuotes((o) => ({ ...o, [id]: o[id] || quote }));
       update(id, (c) => withNote(c, message(err), false));
     }
   }
@@ -422,6 +427,9 @@ export default function App() {
               attachments={atts[selected!] ?? []}
               onAttach={(a) => setAtts((o) => ({ ...o, [selected!]: addAtt(o[selected!] ?? [], a) }))}
               onUnattach={(i) => setAtts((o) => ({ ...o, [selected!]: (o[selected!] ?? []).filter((_, n) => n !== i) }))}
+              quote={quotes[selected!] ?? ""}
+              onQuote={(t) => setQuotes((o) => ({ ...o, [selected!]: t }))}
+              onClearQuote={() => setQuotes((o) => ({ ...o, [selected!]: "" }))}
               onAttachError={(m) => { setCfgError(m); setTimeout(() => setCfgError(null), 6000); }}
               onSend={() => void send()}
               onOption={(o) => void setOption(o)}
