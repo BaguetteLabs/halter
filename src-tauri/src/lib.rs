@@ -9,6 +9,7 @@ pub mod terminal;
 pub mod telemetry;
 mod state;
 mod project_config;
+pub mod sync;
 
 use agent::{AgentAdapter, AgentError, AgentEvent, AgentSession, ReportKind, StartOptions, claude::ClaudeAdapter};
 use serde::Serialize;
@@ -146,6 +147,16 @@ fn project_logo(path: String, chosen: Option<String>) -> Option<String> {
 }
 
 /// Changes a project's name, color or logo, or resets color and logo.
+#[tauri::command]
+fn sync_status() -> sync::Status { sync::status(&settings::root_dir(), &sync::icloud_base()) }
+
+/// Turns iCloud sync on or off. Returns `done`, or `remote_exists` when iCloud already holds a settings file.
+#[tauri::command]
+fn sync_set(enabled: bool, use_remote: bool) -> Result<sync::Outcome, String> {
+    let (root, base) = (settings::root_dir(), sync::icloud_base());
+    if enabled { sync::enable(&root, &base, use_remote) } else { sync::disable(&root, &base).map(|_| sync::Outcome::Done) }
+}
+
 #[tauri::command]
 fn attachment_load(path: String) -> Result<agent::Attachment, String> { agent::load_attachment(std::path::Path::new(&path)) }
 
@@ -309,10 +320,17 @@ pub fn run() {
                 let _ = handle.emit("settings_changed", SettingsView { settings, notices });
             })?;
             app.manage(watcher);
+            // iCloud files change outside the watched folder, so sync also looks every three seconds.
+            let (poll_store, poll_handle) = (store.clone(), app.handle().clone());
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if !sync::enabled(poll_store.root()) { continue; }
+                if let Some((settings, notices)) = poll_store.reload() { let _ = poll_handle.emit("settings_changed", SettingsView { settings, notices }); }
+            });
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, sync_status, sync_set, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

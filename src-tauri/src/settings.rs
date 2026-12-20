@@ -1,6 +1,6 @@
 //! Layered settings (story 1.6, storage-and-settings.md).
 //! Layers, later wins: built-in defaults, `settings.json`, `local.json`.
-//! The project `halter.json` layer comes in story 8.8, and iCloud sync in 8.9.
+//! The project `halter.json` layer is in `project_config.rs` (story 8.8), iCloud sync in `sync.rs` (8.9).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -23,6 +23,13 @@ pub struct Settings {
     pub viewer: ViewerSettings,
     pub privacy: PrivacySettings,
     pub debug: DebugSettings,
+    pub sync: SyncSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct SyncSettings {
+    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -80,6 +87,7 @@ impl Default for Settings {
             viewer: ViewerSettings::default(),
             privacy: PrivacySettings::default(),
             debug: DebugSettings::default(),
+            sync: SyncSettings::default(),
         }
     }
 }
@@ -129,11 +137,39 @@ fn read_layer(path: &Path, notices: &mut Vec<String>) -> Result<Option<Value>, (
 /// Builds the settings from the layers. A layer that cannot be read is skipped by the
 /// caller keeping the last good value: here it makes the whole load fail with notices.
 pub fn load(root: &Path) -> Result<(Settings, Loaded), Loaded> {
+    load_with(root, &crate::sync::icloud_base())
+}
+
+/// The file `settings.json` is read from and written to: the iCloud copy when sync is on and iCloud is there.
+pub fn settings_file(root: &Path, icloud: &Path) -> PathBuf {
+    if crate::sync::enabled(root) && crate::sync::available(icloud) {
+        let f = crate::sync::synced_dir(icloud).join("settings.json");
+        if f.exists() { return f; }
+    }
+    root.join("settings.json")
+}
+
+pub fn load_with(root: &Path, icloud: &Path) -> Result<(Settings, Loaded), Loaded> {
     let mut notices = Vec::new();
     let mut merged = serde_json::to_value(Settings::default()).expect("defaults serialize");
     let mut failed = false;
+    let synced = crate::sync::enabled(root);
+    if synced && !crate::sync::available(icloud) { notices.push("Unavailable: iCloud Drive is off. Halter uses the settings on this Mac.".into()); }
     for name in ["settings.json", "local.json"] {
-        match read_layer(&root.join(name), &mut notices) {
+        let mut path = root.join(name);
+        if name == "settings.json" && synced && crate::sync::available(icloud) {
+            match crate::sync::locate(icloud) {
+                crate::sync::Read::File(p, n) => {
+                    notices.extend(n);
+                    // Keep this Mac's copy fresh, so it still works when iCloud Drive goes off.
+                    if std::fs::read(&p).ok() != std::fs::read(&path).ok() { let _ = std::fs::copy(&p, &path); }
+                    path = p;
+                }
+                crate::sync::Read::Waiting(n) => { notices.extend(n); failed = true; continue; }
+                crate::sync::Read::Missing(n) => notices.extend(n),
+            }
+        }
+        match read_layer(&path, &mut notices) {
             Ok(Some(layer)) => merge(&mut merged, layer),
             Ok(None) => {}
             Err(()) => failed = true,
@@ -152,6 +188,8 @@ pub fn load(root: &Path) -> Result<(Settings, Loaded), Loaded> {
 pub struct Store {
     root: PathBuf,
     current: Mutex<(Settings, Vec<String>)>,
+    /// A conflict notice stays until the next start, so it is not gone before it is read.
+    sticky: Mutex<Vec<String>>,
 }
 
 impl Store {
@@ -160,7 +198,7 @@ impl Store {
             Ok((s, l)) => (s, l.notices),
             Err(l) => (Settings::default(), l.notices),
         };
-        Arc::new(Self { root, current: Mutex::new((settings, notices)) })
+        Arc::new(Self { root, current: Mutex::new((settings, notices)), sticky: Mutex::new(Vec::new()) })
     }
 
     pub fn get(&self) -> (Settings, Vec<String>) {
@@ -173,6 +211,12 @@ impl Store {
             Ok((s, l)) => (s, l.notices),
             Err(l) => (self.current.lock().unwrap().0.clone(), l.notices),
         };
+        let mut next = next;
+        {
+            let mut sticky = self.sticky.lock().unwrap();
+            for n in next.1.iter().filter(|n| n.contains("conflict copy")) { if !sticky.contains(n) { sticky.push(n.clone()); } }
+            for n in sticky.iter() { if !next.1.contains(n) { next.1.push(n.clone()); } }
+        }
         let mut cur = self.current.lock().unwrap();
         if *cur == next { return None; }
         *cur = next.clone();
@@ -196,13 +240,17 @@ const EDITABLE: &[(&str, Option<&[&str]>)] = &[
 /// Sets one top-level key in `settings.json`, keeping every other key as it is. The file is
 /// replaced in one step. An unknown key or a value outside its list is refused.
 pub fn set_key(root: &Path, key: &str, value: &str) -> Result<(), String> {
+    set_key_with(root, &crate::sync::icloud_base(), key, value)
+}
+
+pub fn set_key_with(root: &Path, icloud: &Path, key: &str, value: &str) -> Result<(), String> {
     let Some((_, allowed)) = EDITABLE.iter().find(|(k, _)| *k == key) else { return Err(format!("{key} cannot be changed here")) };
     let ok = match allowed {
         Some(list) => list.contains(&value),
         None => !value.is_empty() && value.len() <= 40 && value.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
     };
     if !ok { return Err(format!("{value} is not a valid value for {key}")); }
-    let path = root.join("settings.json");
+    let path = settings_file(root, icloud);
     let mut doc: Value = match std::fs::read_to_string(&path) {
         Ok(text) => serde_json::from_str(&text).map_err(|_| "settings.json is not valid JSON; fix it by hand first".to_string())?,
         Err(_) => Value::Object(Default::default()),
@@ -210,7 +258,7 @@ pub fn set_key(root: &Path, key: &str, value: &str) -> Result<(), String> {
     let Value::Object(map) = &mut doc else { return Err("settings.json must hold an object".into()) };
     map.insert(key.to_string(), Value::String(value.to_string()));
     std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
-    let tmp = root.join("settings.json.tmp");
+    let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
     std::fs::rename(tmp, path).map_err(|e| e.to_string())
 }
@@ -323,5 +371,22 @@ mod tests {
             if let Ok(s) = rx.recv_timeout(Duration::from_millis(200)) { got = Some(s); if got.as_ref().unwrap().chat_width == "column" { break; } }
         }
         assert_eq!(got.expect("a change event").chat_width, "column");
+    }
+
+    #[test]
+    fn a_change_on_one_mac_is_applied_on_the_other() {
+        let t = std::env::temp_dir().join(format!("halter-two-macs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let (a, b, cloud) = (t.join("a"), t.join("b"), t.join("cloud"));
+        for d in [&a, &b, &cloud] { std::fs::create_dir_all(d).unwrap(); }
+        crate::sync::enable(&a, &cloud, false).unwrap();
+        crate::sync::enable(&b, &cloud, true).unwrap();
+        set_key_with(&a, &cloud, "theme", "nord").unwrap();
+        let (s, _) = load_with(&b, &cloud).unwrap();
+        assert_eq!(s.theme, "nord");
+        // local.json stays on each Mac
+        std::fs::write(b.join("local.json"), r#"{"sync":{"enabled":true},"density":"comfortable"}"#).unwrap();
+        assert_eq!(load_with(&a, &cloud).unwrap().0.density, "compact");
+        assert_eq!(load_with(&b, &cloud).unwrap().0.density, "comfortable");
     }
 }

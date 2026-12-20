@@ -26,7 +26,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 
 type PCfg = { values: Record<string, string>; notices: string[] };
 const NO_CFG: PCfg = { values: {}, notices: [] };
-type Settings = { settings: Record<string, unknown> & { thinking: string; send_key: string; subagent_panes: string; theme: string; density: string; chat_width: string } };
+type Settings = { notices?: string[]; settings: Record<string, unknown> & { thinking: string; send_key: string; subagent_panes: string; theme: string; density: string; chat_width: string } };
 const message = (err: unknown) => (err as CommandError).message ?? String(err);
 
 export default function App() {
@@ -50,6 +50,7 @@ export default function App() {
   const [customizing, setCustomizing] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [atts, setAtts] = useState<Record<string, Att[]>>({});
+  const [settingsNotices, setSettingsNotices] = useState<string[]>([]);
   const [cfgError, setCfgError] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [systemDark, setSystemDark] = useState(window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -169,6 +170,7 @@ export default function App() {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     const read = (v: Settings) => {
       setGlobal(v.settings);
+      setSettingsNotices(v.notices ?? []);
       setCfg(Object.fromEntries(["theme", "density", "chat_width", "subagent_panes", "thinking", "send_key"].map((k) => [k, String(v.settings[k] ?? "")])));
       setSendKey(v.settings.send_key === "cmd_return" ? "cmd_return" : "return");
     };
@@ -361,7 +363,7 @@ export default function App() {
     <main className={`app${openLine ? " with-pane" : ""}`}>
       <Sidebar projects={projects.map((p) => ({ ...p, name: p.name === p.path.split("/").pop() ? cfgs[p.id]?.values.name ?? p.name : p.name, color: p.color ?? cfgs[p.id]?.values.color ?? null }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
       <div className="main">
-        {(projCfg.notices.length > 0 || cfgError) && <div className="cfg-notice" role="status">{[...projCfg.notices, ...(cfgError ? [cfgError] : [])].join(" ")}</div>}
+        {(projCfg.notices.length > 0 || settingsNotices.length > 0 || cfgError) && <div className="cfg-notice" role="status">{[...settingsNotices, ...projCfg.notices, ...(cfgError ? [cfgError] : [])].join(" ")}</div>}
         {current && current.entry.kind === "agent" ? (
           <>
             <header><span className="folder" title={current.project.path}>{current.project.name} · {current.project.path}</span></header>
