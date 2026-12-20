@@ -86,12 +86,13 @@ function Branch({ root, rel, depth, open, onOpen }: { root: string; rel: string;
 }
 
 /** The Files entry: a tree on the left, a read-only viewer on the right (story 5.1). */
-export function FilesView({ cwd }: { cwd: string }) {
+export function FilesView({ cwd, request }: { cwd: string; request?: { rel: string; n: number } | null }) {
   const [open, setOpen] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(true);
   const [asText, setAsText] = useState(false);
+  useEffect(() => { if (request) setOpen(request.rel); }, [request]);
 
   useEffect(() => {
     if (!open) return;

@@ -228,3 +228,5 @@ footer textarea:focus { outline: none; border-color: var(--project, var(--accent
 .big-bar { display: flex; gap: 14px; padding: 4px 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .big-text { flex: 1; min-height: 0; overflow: auto; }
 .big-text pre { margin: 0; padding: 8px 12px; font: 12.5px SF Mono, ui-monospace, Menlo, monospace; white-space: pre; }
+
+.path-link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline dotted; }

@@ -22,6 +22,7 @@ import { paneAfterClick, paneAfterStart } from "./panes";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 import { addAtt, shownText, type Att } from "./attach";
+import { OpenPathContext } from "./OpenPath";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
 type PCfg = { values: Record<string, string>; notices: string[] };
@@ -49,6 +50,7 @@ export default function App() {
   const [termStates, setTermStates] = useState<Record<string, EntryState>>({});
   const [customizing, setCustomizing] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [fileReq, setFileReq] = useState<Record<string, { rel: string; n: number }>>({});
   const [atts, setAtts] = useState<Record<string, Att[]>>({});
   const [settingsNotices, setSettingsNotices] = useState<string[]>([]);
   const [cfgError, setCfgError] = useState<string | null>(null);
@@ -261,6 +263,21 @@ export default function App() {
     if (id) void select(id, list);
   }
 
+  // A path clicked in the chat opens in the project's Files entry, which is added when there is none (story 5.4).
+  async function openPath(projectId: string, rel: string) {
+    const p = projects.find((x) => x.id === projectId);
+    if (!p) return;
+    let list = projects;
+    let target = p.entries.find((e) => e.kind === "files")?.id;
+    if (!target) {
+      const [next, id] = await invoke<[Project[], string | null]>("entry_add_agent", { projectId, kind: "files" });
+      list = next; setProjects(next); target = id ?? undefined;
+    }
+    if (!target) return;
+    setFileReq((o) => ({ ...o, [target!]: { rel, n: (o[target!]?.n ?? 0) + 1 } }));
+    await select(target, list);
+  }
+
   async function removeEntry(entryId: string) {
     const list = await invoke<Project[]>("entry_remove", { entryId });
     setProjects(list);
@@ -360,6 +377,7 @@ export default function App() {
   const isLive = !!selected && live.current.has(selected) && chat.running;
 
   return (
+    <OpenPathContext.Provider value={current ? { root: current.project.path, open: (rel) => void openPath(current.project.id, rel) } : null}>
     <main className={`app${openLine ? " with-pane" : ""}`}>
       <Sidebar projects={projects.map((p) => ({ ...p, name: p.name === p.path.split("/").pop() ? cfgs[p.id]?.values.name ?? p.name : p.name, color: p.color ?? cfgs[p.id]?.values.color ?? null }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
       <div className="main">
@@ -397,7 +415,7 @@ export default function App() {
         ) : current && current.entry.kind === "files" ? (
           <>
             <header><span className="folder" title={current.project.path}>{current.project.name} · Files</span></header>
-            <FilesView key={current.entry.id} cwd={current.project.path} />
+            <FilesView key={current.entry.id} cwd={current.project.path} request={fileReq[current.entry.id]} />
           </>
         ) : (
           <p className="empty">{projects.length ? "Choose an entry in the sidebar." : "Add a project with + to start."}</p>
@@ -416,5 +434,6 @@ export default function App() {
         <SubagentPane line={openLine} chat={chat} mode={mode} now={now} onClose={() => setPane((p) => ({ ...p, [selected]: null }))} onAnswer={(l, d, ok) => void answer(l, d, ok)} />
       )}
     </main>
+    </OpenPathContext.Provider>
   );
 }

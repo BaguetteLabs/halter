@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Avatar, useIdentity } from "./Avatar";
 import type { Project } from "./projects";
 import { fromBlob, type Att } from "./attach";
+import { PathText } from "./OpenPath";
 
 // Two ways to copy a message: formatted (the agent's Markdown, as written) and plain (the text
 // as read, with no markup and no indentation). Your own messages are copied as typed.
@@ -54,7 +55,7 @@ function Tool({ line, onAnswer }: { line: ToolLine; onAnswer: (d: PermissionDeci
   if (v.kind === "diff") {
     return (
       <div className={`tool diff${status}`}>
-        <div className="tool-head">{line.name} {v.path}</div>
+        <div className="tool-head">{line.name} <PathText text={v.path}>{v.path}</PathText></div>
         <pre>{v.rows.map((r, n) => <div key={n} className={`row ${r.sign === "+" ? "add" : "del"}`}>{r.sign} {r.text}</div>)}</pre>
         {line.result?.isError && <div className="tool-err">{tail(line.result.text, 3).text}</div>}
         {approval}
@@ -73,7 +74,7 @@ function Tool({ line, onAnswer }: { line: ToolLine; onAnswer: (d: PermissionDeci
   }
   return (
     <div className={`tool one${status}`}>
-      <span className="tool-head">{v.label}</span> {v.detail && <span className="tool-detail">{v.detail}</span>}
+      <span className="tool-head">{v.label}</span> {v.detail && <span className="tool-detail"><PathText text={v.detail}>{v.detail}</PathText></span>}
       {approval}
     </div>
   );
