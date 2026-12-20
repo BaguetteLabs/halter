@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use std::path::Path;
 
 pub const FILE: &str = "halter.json";
-const ALLOWED: &[&str] = &["name", "color", "theme", "density", "chat_width", "subagent_panes", "thinking"];
+const ALLOWED: &[&str] = &["name", "color", "theme", "density", "chat_width", "subagent_panes", "thinking", "send_key"];
 
 #[derive(Serialize, Default, Debug, PartialEq)]
 pub struct ProjectConfig {

@@ -161,6 +161,7 @@ export default function App() {
     setTheme(eff.theme);
     document.documentElement.dataset.density = eff.density;
     document.documentElement.dataset.chatWidth = eff.chat_width;
+    setSendKey(eff.send_key === "cmd_return" ? "cmd_return" : "return");
     setPanes(eff.subagent_panes === "hidden" || eff.subagent_panes === "auto" ? eff.subagent_panes : "click");
   }, [global, projCfg]);
 
@@ -358,7 +359,7 @@ export default function App() {
 
   return (
     <main className={`app${openLine ? " with-pane" : ""}`}>
-      <Sidebar projects={projects.map((p) => ({ ...p, name: cfgs[p.id]?.values.name ?? p.name, color: cfgs[p.id]?.values.color ?? p.color }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
+      <Sidebar projects={projects.map((p) => ({ ...p, name: p.name === p.path.split("/").pop() ? cfgs[p.id]?.values.name ?? p.name : p.name, color: p.color ?? cfgs[p.id]?.values.color ?? null }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
       <div className="main">
         {(projCfg.notices.length > 0 || cfgError) && <div className="cfg-notice" role="status">{[...projCfg.notices, ...(cfgError ? [cfgError] : [])].join(" ")}</div>}
         {current && current.entry.kind === "agent" ? (
