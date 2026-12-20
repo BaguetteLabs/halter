@@ -14,6 +14,7 @@ export interface SidebarProps {
   onRemoveEntry: (entryId: string) => void;
   onSettings: () => void;
   onCustomize: (projectId: string) => void;
+  onCreateConfig: (projectId: string) => void;
 }
 
 const DOT_TEXT: Record<EntryState, string> = { off: "Not running", idle: "Idle", running: "Running", waiting: "Waiting for you" };
@@ -22,7 +23,7 @@ function Dot({ state }: { state: EntryState }) {
   return <span className={`sdot ${state}`} title={DOT_TEXT[state]} role="img" aria-label={DOT_TEXT[state]} />;
 }
 
-export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove, onAddAgent, onRemoveEntry, onSettings, onCustomize }: SidebarProps) {
+export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove, onAddAgent, onRemoveEntry, onSettings, onCustomize, onCreateConfig }: SidebarProps) {
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   return (
@@ -30,6 +31,7 @@ export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove,
       {menu && (
         <ul className="ctx" style={{ left: menu.x, top: menu.y }} role="menu">
           <li role="menuitem" onClick={() => { onCustomize(menu.id); setMenu(null); }}>Customize…</li>
+          <li role="menuitem" onClick={() => { onCreateConfig(menu.id); setMenu(null); }}>Create halter.json</li>
           <li role="menuitem" onClick={() => { onRemove(menu.id); setMenu(null); }}>Remove from Halter</li>
         </ul>
       )}

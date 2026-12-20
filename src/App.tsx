@@ -22,6 +22,8 @@ import { paneAfterClick, paneAfterStart } from "./panes";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 
+type PCfg = { values: Record<string, string>; notices: string[] };
+const NO_CFG: PCfg = { values: {}, notices: [] };
 type Settings = { settings: Record<string, unknown> & { thinking: string; send_key: string; subagent_panes: string; theme: string; density: string; chat_width: string } };
 const message = (err: unknown) => (err as CommandError).message ?? String(err);
 
@@ -38,11 +40,14 @@ export default function App() {
   const [sendKey, setSendKey] = useState<SendKey>("return");
   const [now, setNow] = useState(Date.now());
   const [theme, setTheme] = useState("auto");
+  const [global, setGlobal] = useState<Record<string, unknown>>({});
+  const [cfgs, setCfgs] = useState<Record<string, PCfg>>({});
   const [cfg, setCfg] = useState<Record<string, string>>({});
   const [termRun, setTermRun] = useState(0);
   const [termStates, setTermStates] = useState<Record<string, EntryState>>({});
   const [customizing, setCustomizing] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [cfgError, setCfgError] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [systemDark, setSystemDark] = useState(window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [agents, setAgents] = useState<Record<string, string>>({});
@@ -116,16 +121,37 @@ export default function App() {
     return () => document.removeEventListener("copy", onCopy);
   }, []);
 
+  const projCfg = (selected && cfgs[findEntry(projects, selected)?.project.id ?? ""]) || NO_CFG;
+  // halter.json is re-read every two seconds, so a hand edit applies live.
+  useEffect(() => {
+    let stop = false;
+    const load = async () => {
+      const next: Record<string, PCfg> = {};
+      for (const p of projects) next[p.id] = await invoke<PCfg>("project_config_get", { path: p.path }).catch(() => NO_CFG);
+      if (!stop) setCfgs((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+    };
+    void load();
+    const t = setInterval(() => void load(), 2000);
+    return () => { stop = true; clearInterval(t); };
+  }, [projects]);
+
+  // The current project's halter.json (story 8.8) is laid over the user's settings for that project.
+  useEffect(() => {
+    const eff = { ...global, ...projCfg.values } as Record<string, string>;
+    if (!eff.theme) return;
+    setMode(eff.thinking as ThinkingMode);
+    setTheme(eff.theme);
+    document.documentElement.dataset.density = eff.density;
+    document.documentElement.dataset.chatWidth = eff.chat_width;
+    setPanes(eff.subagent_panes === "hidden" || eff.subagent_panes === "auto" ? eff.subagent_panes : "click");
+  }, [global, projCfg]);
+
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     const read = (v: Settings) => {
-      setMode(v.settings.thinking as ThinkingMode);
-      setTheme(v.settings.theme);
+      setGlobal(v.settings);
       setCfg(Object.fromEntries(["theme", "density", "chat_width", "subagent_panes", "thinking", "send_key"].map((k) => [k, String(v.settings[k] ?? "")])));
-      document.documentElement.dataset.density = v.settings.density;
-      document.documentElement.dataset.chatWidth = v.settings.chat_width;
       setSendKey(v.settings.send_key === "cmd_return" ? "cmd_return" : "return");
-      setPanes(v.settings.subagent_panes === "hidden" || v.settings.subagent_panes === "auto" ? v.settings.subagent_panes : "click");
     };
     void invoke<Settings>("settings_get").then(read);
     const un = listen<Settings>("settings_changed", ({ payload }) => read(payload));
@@ -296,6 +322,13 @@ export default function App() {
 
   const states: Record<string, EntryState> = Object.fromEntries(projects.flatMap((p) => p.entries).map((e) => [e.id, e.kind === "terminal" ? termStates[e.id] ?? "off" : entryState(chats[e.id], live.current.has(e.id))]));
   panesRef.current = panes;
+  async function createConfig(id: string) {
+    const p = projects.find((x) => x.id === id);
+    if (!p) return;
+    try { await invoke("project_config_create", { path: p.path, name: p.name }); setCfgs((o) => ({ ...o })); }
+    catch (err) { setCfgError(message(err)); setTimeout(() => setCfgError(null), 6000); }
+  }
+
   const current = findEntry(projects, selected);
   const agentName = agents[current?.entry.agent_kind ?? ""] ?? "The agent";
   const chat = (selected && chats[selected]) || emptyChat();
@@ -305,8 +338,9 @@ export default function App() {
 
   return (
     <main className={`app${openLine ? " with-pane" : ""}`}>
-      <Sidebar projects={projects} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} />
+      <Sidebar projects={projects.map((p) => ({ ...p, name: cfgs[p.id]?.values.name ?? p.name, color: cfgs[p.id]?.values.color ?? p.color }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
       <div className="main">
+        {(projCfg.notices.length > 0 || cfgError) && <div className="cfg-notice" role="status">{[...projCfg.notices, ...(cfgError ? [cfgError] : [])].join(" ")}</div>}
         {current && current.entry.kind === "agent" ? (
           <>
             <header><span className="folder" title={current.project.path}>{current.project.name} · {current.project.path}</span></header>

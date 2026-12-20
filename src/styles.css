@@ -215,3 +215,5 @@ footer textarea:focus { outline: none; border-color: var(--project, var(--accent
 .code-view { flex: 1; min-height: 0; overflow: hidden; }
 .code-view .cm-editor { height: 100%; }
 .md-preview { overflow: auto; padding: 14px 20px; }
+
+.cfg-notice { padding: 6px 14px; background: var(--panel); color: var(--warning); border-bottom: 1px solid var(--line); }
