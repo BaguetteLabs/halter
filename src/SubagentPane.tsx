@@ -3,7 +3,8 @@ import { Lines } from "./ChatView";
 import { subagentElapsed, type Chat, type SubagentLine, type ThinkingMode, type ToolLine } from "./chat";
 
 /** The right-hand pane: one subagent's own messages, found by its `tool_use_id` (story 6.3). */
-export function SubagentPane({ line, chat, mode, now, onClose, onAnswer }: {
+export function SubagentPane({ line, chat, mode, now, onClose, onAnswer, style }: {
+  style?: React.CSSProperties;
   line: SubagentLine;
   chat: Chat;
   mode: ThinkingMode;
@@ -13,7 +14,7 @@ export function SubagentPane({ line, chat, mode, now, onClose, onAnswer }: {
 }) {
   const thread = (line.toolUseId && chat.subs[line.toolUseId]) || null;
   return (
-    <aside className="pane">
+    <aside className="pane" style={style}>
       <div className="pane-head">
         <div>
           <b>{line.description}</b>

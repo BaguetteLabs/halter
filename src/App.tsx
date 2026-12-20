@@ -19,6 +19,8 @@ import { Customize } from "./Customize";
 import { TerminalView } from "./TerminalView";
 import { FilesView } from "./FilesView";
 import { paneAfterClick, paneAfterStart } from "./panes";
+import { Splitter } from "./Splitter";
+import { clampWidth, dragBorder, saveWidth, savedWidth } from "./resize";
 import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 import { addAtt, shownText, type Att } from "./attach";
@@ -65,6 +67,12 @@ export default function App() {
   const [agents, setAgents] = useState<Record<string, string>>({});
   const [panes, setPanes] = useState<"hidden" | "click" | "auto">("click");
   const [pane, setPane] = useState<Record<string, string[]>>({});
+  // Right column: one width for all entries, and a height share for each pane (story: resizable panes).
+  const [paneW, setPaneW] = useState(savedWidth);
+  const [weights, setWeights] = useState<Record<string, number>>({});
+  const widthAtStart = useRef(0);
+  const weightsAtStart = useRef<number[]>([]);
+  const stackRef = useRef<HTMLDivElement>(null);
   const [windows, setWindows] = useState<LimitWindow[]>([]);
 
   const update = (id: string, f: (c: Chat) => Chat) => setChats((m) => ({ ...m, [id]: f(m[id] ?? emptyChat()) }));
@@ -423,7 +431,7 @@ export default function App() {
 
   return (
     <OpenPathContext.Provider value={pathCtx}>
-    <main className={`app${openLines.length > 0 ? " with-pane" : ""}`}>
+    <main className={`app${openLines.length > 0 ? " with-pane" : ""}`} style={{ ["--pane-w" as string]: `${clampWidth(paneW, window.innerWidth)}px` }}>
       <Sidebar projects={projects.map((p) => ({ ...p, name: p.name === p.path.split("/").pop() ? cfgs[p.id]?.values.name ?? p.name : p.name, color: p.color ?? cfgs[p.id]?.values.color ?? null }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onRenameEntry={(id, n) => void renameEntry(id, n)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
       <div className="main">
         {(projCfg.notices.length > 0 || settingsNotices.length > 0 || cfgError) && <div className="cfg-notice" role="status">{[...settingsNotices, ...projCfg.notices, ...(cfgError ? [cfgError] : [])].join(" ")}</div>}
@@ -482,9 +490,23 @@ export default function App() {
       )}
       {showSettings && <SettingsPanel values={cfg} onChange={(k, v) => void changeSetting(k, v)} onClose={() => setShowSettings(false)} error={settingsError} />}
       {openLines.length > 0 && selected && (
-        <div className="pane-stack">
-          {openLines.map((line) => (
-            <SubagentPane key={line.toolUseId} line={line} chat={chat} mode={mode} now={now} onClose={() => setPane((p) => ({ ...p, [selected]: (p[selected] ?? []).filter((id) => id !== line.toolUseId) }))} onAnswer={(l, d, ok) => void answer(l, d, ok)} />
+        <div className="pane-stack" ref={stackRef}>
+          <Splitter axis="x" label="Resize the subagent column"
+            onStart={() => { widthAtStart.current = clampWidth(paneW, window.innerWidth); }}
+            onDrag={(d) => setPaneW(clampWidth(widthAtStart.current - d, window.innerWidth))}
+            onEnd={() => saveWidth(clampWidth(paneW, window.innerWidth))} />
+          {openLines.map((line, i) => (
+            <Fragment key={line.toolUseId}>
+              {i > 0 && (
+                <Splitter axis="y" label="Resize the panes"
+                  onStart={() => { weightsAtStart.current = openLines.map((l) => weights[l.toolUseId ?? ""] ?? 1); }}
+                  onDrag={(d) => {
+                    const next = dragBorder(weightsAtStart.current, i - 1, d, stackRef.current?.clientHeight ?? 0);
+                    setWeights((w) => ({ ...w, ...Object.fromEntries(openLines.map((l, n) => [l.toolUseId ?? "", next[n]])) }));
+                  }} />
+              )}
+              <SubagentPane line={line} style={{ flex: `${weights[line.toolUseId ?? ""] ?? 1} 1 0` }} chat={chat} mode={mode} now={now} onClose={() => setPane((p) => ({ ...p, [selected]: (p[selected] ?? []).filter((id) => id !== line.toolUseId) }))} onAnswer={(l, d, ok) => void answer(l, d, ok)} />
+            </Fragment>
           ))}
         </div>
       )}

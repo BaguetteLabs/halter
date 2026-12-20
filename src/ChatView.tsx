@@ -180,7 +180,6 @@ export function Lines({ chat, mode, now, onAnswer, onOpenPane, onQuote, resetKey
         stick.current = atEnd;
         setAway((was) => (was === !atEnd ? was : !atEnd));
       }}>
-        {away && <div className="to-end"><button title="Scroll to the latest message" onClick={() => { stick.current = true; setAway(false); toEnd(); }}>↓ Latest</button></div>}
         {chat.lines.map((l) => {
           const time = <time className="at">{clock(l.at)}</time>;
           if (l.role === "tool") return <div key={l.id} className="entry">{time}<Tool line={l} onAnswer={(d, ok) => onAnswer(l, d, ok)} /></div>;
@@ -189,6 +188,7 @@ export function Lines({ chat, mode, now, onAnswer, onOpenPane, onQuote, resetKey
           if (l.role === "divider") return <div key={l.id} className="divider"><span>{l.label} · {clock(l.at)}</span></div>;
           return <div key={l.id} data-line={l.id} className="entry">{time}{l.role === "agent" ? <Markdown text={l.text} /> : <p className={l.role}>{l.text}</p>}{l.role !== "note" && <CopyMessage line={l} onQuote={l.role === "agent" ? onQuote : undefined} />}</div>;
         })}
+        {away && <div className="to-end"><button title="Scroll to the latest message" onClick={() => { stick.current = true; setAway(false); toEnd(); }}>↓ Latest</button></div>}
       </section>
   );
 }

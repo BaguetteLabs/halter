@@ -1,3 +1,4 @@
+import { AppPicker } from "./AppPicker";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { FIELDS, optionsFor } from "./settingsSchema";
@@ -39,12 +40,10 @@ export function SettingsPanel({ values, onChange, onClose, error }: {
             </select>
           </label>
         ))}
-        <label className="field">
+        <div className="field">
           <span>Editor for "Open in editor"</span>
-          <input className="text-setting" defaultValue={values.editor ?? ""} placeholder="System default (or e.g. Visual Studio Code, Cursor)" spellCheck={false}
-            onBlur={(e) => { if (e.target.value !== (values.editor ?? "")) onChange("editor", e.target.value); }}
-            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-        </label>
+          <AppPicker value={values.editor ?? ""} onPick={(app) => onChange("editor", app)} />
+        </div>
         <label className="field">
           <span>Sync settings with iCloud</span>
           <input type="checkbox" checked={!!sync?.enabled} disabled={!sync || (!sync.available && !sync.enabled)} onChange={(e) => void toggle(e.target.checked)} />
