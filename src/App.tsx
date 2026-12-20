@@ -23,6 +23,8 @@ import type { SubagentLine } from "./chat";
 import { mergeWindows } from "./meters";
 import { addAtt, shownText, type Att } from "./attach";
 import { OpenPathContext } from "./OpenPath";
+import { EntryHeader } from "./EntryHeader";
+import { entryLabel } from "./projects";
 import { withQuote } from "./quote";
 import { mergeTouched, withAgents } from "./marks";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -361,6 +363,12 @@ export default function App() {
     const text = (id && drafts[id]?.trim()) || "";
     const list = (id && atts[id]) || [];
     if (!id || (!text && list.length === 0) || chats[id]?.busy) return;
+    if (/^\/(exit|quit)$/.test(text) && !list.length) {
+      // The CLI cannot end its own session from here, so these end it for the user. Resume brings it back.
+      setDraft(id, "");
+      void invoke("agent_stop", { entryId: id });
+      return;
+    }
     const quote = quotes[id];
     setQuotes((o) => ({ ...o, [id]: "" }));
     setDraft(id, "");
@@ -390,6 +398,11 @@ export default function App() {
 
   const states: Record<string, EntryState> = Object.fromEntries(projects.flatMap((p) => p.entries).map((e) => [e.id, e.kind === "terminal" ? termStates[e.id] ?? "off" : entryState(chats[e.id], live.current.has(e.id))]));
   panesRef.current = panes;
+  async function renameEntry(entryId: string, name: string) {
+    try { setProjects(await invoke<Project[]>("entry_rename", { entryId, name })); }
+    catch (err) { setCfgError(message(err)); setTimeout(() => setCfgError(null), 6000); }
+  }
+
   async function createConfig(id: string) {
     const p = projects.find((x) => x.id === id);
     if (!p) return;
@@ -411,12 +424,11 @@ export default function App() {
   return (
     <OpenPathContext.Provider value={pathCtx}>
     <main className={`app${openLine ? " with-pane" : ""}`}>
-      <Sidebar projects={projects.map((p) => ({ ...p, name: p.name === p.path.split("/").pop() ? cfgs[p.id]?.values.name ?? p.name : p.name, color: p.color ?? cfgs[p.id]?.values.color ?? null }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
+      <Sidebar projects={projects.map((p) => ({ ...p, name: p.name === p.path.split("/").pop() ? cfgs[p.id]?.values.name ?? p.name : p.name, color: p.color ?? cfgs[p.id]?.values.color ?? null }))} selected={selected} states={states} onSelect={(id) => void select(id)} onAdd={() => void addProject()} onRemove={(id) => void removeProject(id)} onAddAgent={(id, kind) => void addAgent(id, kind)} onRemoveEntry={(id) => void removeEntry(id)} onRenameEntry={(id, n) => void renameEntry(id, n)} onSettings={() => setShowSettings(true)} onCustomize={(id) => setCustomizing(id)} onCreateConfig={(id) => void createConfig(id)} />
       <div className="main">
         {(projCfg.notices.length > 0 || settingsNotices.length > 0 || cfgError) && <div className="cfg-notice" role="status">{[...settingsNotices, ...projCfg.notices, ...(cfgError ? [cfgError] : [])].join(" ")}</div>}
         {current && current.entry.kind === "agent" ? (
           <>
-            <header><span className="folder" title={current.project.path}>{current.project.name} · {current.project.path}</span></header>
             <ChatView
               chat={chat}
               projectName={current.project.name}
@@ -431,6 +443,9 @@ export default function App() {
               onQuote={(t) => setQuotes((o) => ({ ...o, [selected!]: t }))}
               onClearQuote={() => setQuotes((o) => ({ ...o, [selected!]: "" }))}
               onAttachError={(m) => { setCfgError(m); setTimeout(() => setCfgError(null), 6000); }}
+              entryLabel={entryLabel(current.entry, current.project)}
+              onRename={(n) => void renameEntry(current.entry.id, n)}
+              onStop={() => void invoke("agent_stop", { entryId: current.entry.id })}
               onSend={() => void send()}
               onOption={(o) => void setOption(o)}
               onOpenPane={panes === "hidden" ? undefined : (id) => selected && setPane((p) => ({ ...p, [selected]: paneAfterClick(panes, p[selected] ?? null, id) }))}
@@ -444,12 +459,12 @@ export default function App() {
           </>
         ) : current && current.entry.kind === "terminal" ? (
           <>
-            <header><span className="folder" title={current.project.path}>{current.project.name} · Terminal</span></header>
+            <EntryHeader project={current.project} label={entryLabel(current.entry, current.project)} onRename={(n) => void renameEntry(current.entry.id, n)} />
             <TerminalView key={`${current.entry.id}:${termRun}`} entryId={current.entry.id} cwd={current.project.path} />
           </>
         ) : current && current.entry.kind === "files" ? (
           <>
-            <header><span className="folder" title={current.project.path}>{current.project.name} · Files</span></header>
+            <EntryHeader project={current.project} label={entryLabel(current.entry, current.project)} onRename={(n) => void renameEntry(current.entry.id, n)} />
             <FilesView key={current.entry.id} cwd={current.project.path} request={fileReq[current.entry.id]} onRequestHandled={() => setFileReq((o) => { const { [current.entry.id]: _, ...rest } = o; return rest; })} marks={withAgents(touched[current.project.id] ?? {}, changedFiles(current.project.entries.map((e) => chats[e.id]).filter((c): c is Chat => !!c), agentName), current.project.path)} />
           </>
         ) : (

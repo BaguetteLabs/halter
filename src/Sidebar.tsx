@@ -12,6 +12,7 @@ export interface SidebarProps {
   onRemove: (projectId: string) => void;
   onAddAgent: (projectId: string, kind?: "agent" | "terminal" | "files") => void;
   onRemoveEntry: (entryId: string) => void;
+  onRenameEntry: (entryId: string, name: string) => void;
   onSettings: () => void;
   onCustomize: (projectId: string) => void;
   onCreateConfig: (projectId: string) => void;
@@ -23,16 +24,30 @@ function Dot({ state }: { state: EntryState }) {
   return <span className={`sdot ${state}`} title={DOT_TEXT[state]} role="img" aria-label={DOT_TEXT[state]} />;
 }
 
-export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove, onAddAgent, onRemoveEntry, onSettings, onCustomize, onCreateConfig }: SidebarProps) {
+export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove, onAddAgent, onRemoveEntry, onRenameEntry, onSettings, onCustomize, onCreateConfig }: SidebarProps) {
   const [closed, setClosed] = useState<Record<string, boolean>>({});
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  // One menu at a time: a project's right-click menu, its "+" menu, or an entry's right-click menu.
+  const [menu, setMenu] = useState<{ kind: "project" | "add" | "entry"; id: string; x: number; y: number } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+  const saveRename = () => { if (renaming) onRenameEntry(renaming.id, renaming.value); setRenaming(null); };
   return (
     <nav className="sidebar" onClick={() => menu && setMenu(null)}>
       {menu && (
         <ul className="ctx" style={{ left: menu.x, top: menu.y }} role="menu">
-          <li role="menuitem" onClick={() => { onCustomize(menu.id); setMenu(null); }}>Customize…</li>
-          <li role="menuitem" onClick={() => { onCreateConfig(menu.id); setMenu(null); }}>Create halter.json</li>
-          <li role="menuitem" onClick={() => { onRemove(menu.id); setMenu(null); }}>Remove from Halter</li>
+          {menu.kind === "project" && <>
+            <li role="menuitem" onClick={() => { onCustomize(menu.id); setMenu(null); }}>Customize…</li>
+            <li role="menuitem" onClick={() => { onCreateConfig(menu.id); setMenu(null); }}>Create halter.json</li>
+            <li role="menuitem" onClick={() => { onRemove(menu.id); setMenu(null); }}>Remove from Halter</li>
+          </>}
+          {menu.kind === "add" && <>
+            <li role="menuitem" onClick={() => { onAddAgent(menu.id); setMenu(null); }}>New agent</li>
+            <li role="menuitem" onClick={() => { onAddAgent(menu.id, "files"); setMenu(null); }}>Files</li>
+            <li role="menuitem" onClick={() => { onAddAgent(menu.id, "terminal"); setMenu(null); }}>Terminal</li>
+          </>}
+          {menu.kind === "entry" && <>
+            <li role="menuitem" onClick={() => { const e = projects.flatMap((p) => p.entries.map((x) => ({ x, p }))).find((r) => r.x.id === menu.id); setRenaming({ id: menu.id, value: e ? entryLabel(e.x, e.p) : "" }); setMenu(null); }}>Rename…</li>
+            <li role="menuitem" onClick={() => { onRemoveEntry(menu.id); setMenu(null); }}>Close this entry</li>
+          </>}
         </ul>
       )}
       <div className="side-head">
@@ -42,20 +57,21 @@ export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove,
       {projects.length === 0 && <p className="side-empty">No project yet. Add a folder with +.</p>}
       {projects.map((p) => (
         <div key={p.id} className="project">
-          <div className="project-row" onContextMenu={(e) => { e.preventDefault(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }); }} onClick={() => setClosed({ ...closed, [p.id]: !closed[p.id] })}>
+          <div className="project-row" onContextMenu={(e) => { e.preventDefault(); setMenu({ kind: "project", id: p.id, x: e.clientX, y: e.clientY }); }} onClick={() => setClosed({ ...closed, [p.id]: !closed[p.id] })}>
             <span className="project-name" title={p.path}>
               <Dot state={strongest(p.entries.map((e) => states[e.id] ?? "off"))} /><Avatar project={p} />{p.name}
             </span>
-            <span className="row-actions">
-              <button className="remove" title="Add another agent to this project" onClick={(e) => { e.stopPropagation(); onAddAgent(p.id); }}>+ Agent</button>
-              <button className="remove" title="Browse this project's files" onClick={(e) => { e.stopPropagation(); onAddAgent(p.id, "files"); }}>+ Files</button>
-              <button className="remove" title="Open a terminal in this project" onClick={(e) => { e.stopPropagation(); onAddAgent(p.id, "terminal"); }}>+ Terminal</button>
-              <button className="remove" title="Remove from Halter" onClick={(e) => { e.stopPropagation(); onRemove(p.id); }}>Remove</button>
-            </span>
+            <button className="row-add" title="Add an agent, files or terminal" aria-label="Add an entry to this project" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ kind: "add", id: p.id, x: r.left, y: r.bottom + 2 }); }}>+</button>
           </div>
           {!closed[p.id] && p.entries.map((e) => (
-            <div key={e.id} className={`side-entry${e.id === selected ? " on" : ""}`} onClick={() => onSelect(e.id)}>
-              <span><Dot state={states[e.id] ?? "off"} />{entryLabel(e, p)}</span>
+            <div key={e.id} className={`side-entry${e.id === selected ? " on" : ""}`} onClick={() => onSelect(e.id)}
+              onContextMenu={(ev) => { ev.preventDefault(); ev.stopPropagation(); setMenu({ kind: "entry", id: e.id, x: ev.clientX, y: ev.clientY }); }}
+              onDoubleClick={() => setRenaming({ id: e.id, value: entryLabel(e, p) })}>
+              <span className="entry-name"><Dot state={states[e.id] ?? "off"} />
+                {renaming?.id === e.id
+                  ? <input className="rename" autoFocus value={renaming.value} maxLength={40} onClick={(ev) => ev.stopPropagation()} onChange={(ev) => setRenaming({ id: e.id, value: ev.target.value })} onBlur={saveRename} onKeyDown={(ev) => { if (ev.key === "Enter") saveRename(); if (ev.key === "Escape") setRenaming(null); }} />
+                  : <span className="entry-text">{entryLabel(e, p)}</span>}
+              </span>
               {p.entries.length > 1 && <button className="remove" title="Close this entry" onClick={(ev) => { ev.stopPropagation(); onRemoveEntry(e.id); }}>×</button>}
             </div>
           ))}

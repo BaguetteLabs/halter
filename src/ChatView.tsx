@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PermissionDecision, SessionOption } from "./agent";
-import { clock, currentModel, elapsed, offeredModes, subagentElapsed, type Chat, type SubagentLine, type ThinkingLine, type ThinkingMode, type ToolLine } from "./chat";
+import { clock, currentModel, elapsed, offeredModes, subagentElapsed, type Chat, type SubagentLine, type ThinkingLine, type ThinkingMode, type ToolLine, waitingForApproval } from "./chat";
 import { tail, toolView } from "./tools";
 import { Markdown } from "./markdown";
 import { CopyButton } from "./CopyButton";
@@ -9,11 +9,11 @@ import { keyAction, rowsFor, type SendKey } from "./composer";
 import { insertCommand, matches, slashQuery } from "./slash";
 import { atQuery, insertMention, mentionsIn, removeMention } from "./mentions";
 import { invoke } from "@tauri-apps/api/core";
-import { Avatar, useIdentity } from "./Avatar";
+import { useIdentity } from "./Avatar";
 import type { Project } from "./projects";
 import { fromBlob, type Att } from "./attach";
 import { PathText } from "./OpenPath";
-import { quotePreview } from "./quote";
+import { EntryHeader } from "./EntryHeader";
 import { selectionText } from "./copy";
 
 // Two ways to copy a message: formatted (the agent's Markdown, as written) and plain (the text
@@ -173,6 +173,9 @@ export interface ChatViewProps {
   quote: string;
   onQuote: (text: string) => void;
   onClearQuote: () => void;
+  entryLabel: string;
+  onRename: (name: string) => void;
+  onStop: () => void;
   onSend: () => void;
   onResume: () => void;
   onOption: (o: SessionOption) => void;
@@ -183,7 +186,7 @@ export interface ChatViewProps {
   now: number;
 }
 
-export function ChatView({ chat, projectName, project, live, draft, onDraft, attachments, onAttach, onUnattach, onAttachError, quote, onQuote, onClearQuote, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
+export function ChatView({ chat, projectName, project, live, draft, onDraft, attachments, onAttach, onUnattach, onAttachError, quote, onQuote, onClearQuote, entryLabel, onRename, onStop, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
   const [cursor, setCursor] = useState(0);
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -203,6 +206,13 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
   const items = slash.length > 0 ? slash.map((c) => ({ name: `/${c.name}`, detail: c.description })) : files.map((f) => ({ name: `@${f}`, detail: null as string | null }));
   useEffect(() => { setPick(0); setDismissed(false); }, [q?.query, at?.query]);
 
+  // Why Send is off, so a dimmed button is never a mystery.
+  const reason = !live ? (chat.exited ? "The session ended. Use Resume." : "The agent is not running.")
+    : waitingForApproval(chat) ? "Waiting for your answer above."
+    : chat.busy ? "The agent is working…"
+    : !draft.trim() && attachments.length === 0 ? null : null;
+  const sendOff = !live || chat.busy || (!draft.trim() && attachments.length === 0);
+
   function choose(i: number) {
     const hit = items[i];
     if (!hit) return;
@@ -216,11 +226,27 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
 
   return (
     <>
+      <EntryHeader project={project} label={entryLabel} onRename={onRename}>
+        {live && chat.modes.length > 0 && (
+          <label>Mode{" "}
+            <select value={chat.mode ?? ""} onChange={(e) => onOption({ option: "permission_mode", value: e.target.value })}>
+              {chat.mode === null && <option value="">–</option>}
+              {offeredModes(chat).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+          </label>
+        )}
+        {live && chat.models.length > 0 && (
+          <label>Model{" "}
+            <select value={currentModel(chat)?.value ?? ""} onChange={(e) => onOption({ option: "model", value: e.target.value })}>
+              {!currentModel(chat) && <option value="">–</option>}
+              {chat.models.map((m) => <option key={m.value} value={m.value} title={m.description ?? ""}>{m.display_name}</option>)}
+            </select>
+          </label>
+        )}
+        {live && <button title="End this agent's session. You can resume it." onClick={onStop}>Stop</button>}
+      </EntryHeader>
       <Lines chat={chat} mode={mode} now={now} onAnswer={onAnswer} onOpenPane={onOpenPane} onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
       <SelectionReply onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
-      <div className="idbar" style={{ ["--project" as string]: identity.color }}>
-        <Avatar project={project} size={16} /><b>{projectName}</b>
-      </div>
       {chat.exited && (
         <div className="ended">
           <span>Session ended.</span>
@@ -235,26 +261,6 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
           </ul>
         </details>
       )}
-      {live && (chat.models.length > 0 || chat.modes.length > 0) && (
-        <div className="switches">
-          {chat.modes.length > 0 && (
-            <label>Mode{" "}
-              <select value={chat.mode ?? ""} onChange={(e) => onOption({ option: "permission_mode", value: e.target.value })}>
-                {chat.mode === null && <option value="">–</option>}
-                {offeredModes(chat).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-              </select>
-            </label>
-          )}
-          {chat.models.length > 0 && (
-            <label>Model{" "}
-              <select value={currentModel(chat)?.value ?? ""} onChange={(e) => onOption({ option: "model", value: e.target.value })}>
-                {!currentModel(chat) && <option value="">–</option>}
-                {chat.models.map((m) => <option key={m.value} value={m.value} title={m.description ?? ""}>{m.display_name}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
-      )}
       <footer style={{ ["--project" as string]: identity.color }}>
         {items.length > 0 && (
           <ul className="slash" role="listbox">
@@ -265,17 +271,18 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
             ))}
           </ul>
         )}
+        <div className="composer-top">
+        {quote && (
+          <div className="quote-chip" role="note">
+            <span>↩ {quote}</span>
+            <button aria-label="Remove the quote" onClick={onClearQuote}>×</button>
+          </div>
+        )}
         {mentionsIn(draft).length > 0 && (
           <div className="chips">
             {mentionsIn(draft).map((m) => (
               <span key={m} className="chip" title={m}>@{m.split("/").pop()}<button aria-label={`Remove ${m}`} onClick={() => onDraft(removeMention(draft, m))}>×</button></span>
             ))}
-          </div>
-        )}
-        {quote && (
-          <div className="quote-chip" role="note">
-            <span>↩ {quotePreview(quote)}</span>
-            <button aria-label="Remove the quote" onClick={onClearQuote}>×</button>
           </div>
         )}
         {attachments.length > 0 && (
@@ -285,6 +292,8 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
             ))}
           </div>
         )}
+        </div>
+        <div className="composer-row">
         <textarea
           onPaste={(e) => {
             const files = Array.from(e.clipboardData.files);
@@ -319,7 +328,9 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
             // "newline" is the browser's own behavior, so the cursor and undo stay native.
           }}
         />
-        <button onClick={onSend} disabled={!live || chat.busy || (!draft.trim() && attachments.length === 0)}>Send</button>
+        <button className="send" onClick={onSend} disabled={sendOff} title={reason ?? undefined}>Send</button>
+        </div>
+        {reason && chat.running && <div className="hint">{reason}</div>}
       </footer>
     </>
   );

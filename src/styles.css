@@ -70,7 +70,7 @@ button { background: var(--panel); color: var(--fg); border: 1px solid var(--lin
 .code > .copy { top: 6px; right: 6px; }
 .code pre { margin: 0 0 10px; }
 textarea { max-height: 14em; overflow-y: auto; }
-.sidebar { background: var(--sidebar); border-right: 1px solid var(--line); padding: 10px 8px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.sidebar { background: var(--sidebar); border-right: 1px solid var(--line); padding: 10px 8px; overflow-x: hidden; overflow-y: auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .side-head { display: flex; justify-content: space-between; align-items: center; padding: 0 6px 6px; font-size: 12px; opacity: .7; text-transform: uppercase; letter-spacing: .06em; }
 .side-head button { padding: 0 9px; line-height: 1.4; }
 .side-empty { opacity: .6; font-size: 13px; padding: 0 6px; }
@@ -236,3 +236,35 @@ footer textarea:focus { outline: none; border-color: var(--project, var(--accent
 .sel-reply { position: fixed; z-index: 20; transform: translateX(-100%); background: var(--accent); color: var(--accent-fg); border: none; border-radius: 6px; padding: 3px 9px; cursor: pointer; font: inherit; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .quote-chip { display: flex; gap: 8px; align-items: center; border-left: 3px solid var(--accent); background: var(--panel); color: var(--muted); padding: 4px 8px; border-radius: 4px; margin-bottom: 6px; }
 .quote-chip span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Entry header (agent, terminal, files): identity on the left, mode and model on the right. */
+.entry-head { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 2px solid var(--project, var(--line)); min-width: 0; }
+.entry-head .head-project { white-space: nowrap; }
+.entry-head .head-entry { padding: 1px 8px; border-radius: 999px; font-size: 12px; background: color-mix(in srgb, var(--project, var(--accent)) 22%, var(--panel)); white-space: nowrap; cursor: default; }
+.entry-head .head-rename { font: inherit; font-size: 12px; width: 12em; }
+.entry-head .folder { flex: 1; min-width: 0; font-size: 12px; direction: rtl; text-align: left; }
+.head-right { display: flex; gap: 12px; align-items: center; font-size: 12px; margin-left: auto; white-space: nowrap; }
+.head-right select { font: inherit; }
+/* Composer: quote and chips above the text, never beside it. */
+footer { flex-direction: column; align-items: stretch; gap: 6px; border-top: 2px solid var(--project, var(--line)); min-width: 0; }
+.composer-top { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.composer-top:empty { display: none; }
+.composer-row { display: flex; gap: 8px; align-items: flex-end; min-width: 0; }
+.composer-row textarea { min-width: 0; }
+.chips { position: static; flex-wrap: wrap; }
+.quote-chip { display: flex; gap: 8px; align-items: flex-start; min-width: 0; margin: 0; }
+.quote-chip span { flex: 1; min-width: 0; white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
+.hint { font-size: 12px; color: var(--muted); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+.send:disabled { background: transparent; }
+
+/* Sidebar rows: the name takes the width; the + button is the only thing beside it. */
+.project-row { gap: 6px; min-width: 0; }
+.project-name { flex: 1; min-width: 0; }
+.row-add { flex: none; opacity: 0; padding: 0 8px; line-height: 1.4; }
+.project-row:hover .row-add { opacity: 1; }
+.side-entry { box-sizing: border-box; min-width: 0; }
+.side-entry .entry-name { display: flex; align-items: center; min-width: 0; flex: 1; }
+.side-entry .entry-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-entry .rename { font: inherit; width: 100%; min-width: 0; }
+.side-entry .remove { flex: none; }
