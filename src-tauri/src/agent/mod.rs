@@ -153,6 +153,8 @@ pub struct StartOptions {
     pub resume: Option<String>,
     /// Permission mode to start in; `None` leaves the agent's own default (the user's setting).
     pub mode: Option<String>,
+    /// Extra environment for the agent process: which host and entry runs it (story 11.1).
+    pub env: Vec<(String, String)>,
 }
 
 /// One implementation per agent. Claude Code is the only one in v0.
@@ -243,5 +245,28 @@ mod attachment_tests {
         let t = load_attachment(&d.join("t.txt")).unwrap();
         assert!(t.data.is_none() && t.path.is_some());
         assert!(load_attachment(&d.join("missing.png")).is_err());
+    }
+}
+
+/// The variables that tell a hook or a shell it runs under Halter (story 11.1, RULE-12: the agent is a parameter).
+pub fn host_env(entry_id: &str, agent_kind: &str) -> Vec<(String, String)> {
+    vec![
+        ("TERM_PROGRAM".into(), "Halter".into()),
+        ("TERM_PROGRAM_VERSION".into(), env!("CARGO_PKG_VERSION").into()),
+        ("HALTER_ENTRY_ID".into(), entry_id.into()),
+        ("HALTER_AGENT".into(), agent_kind.into()),
+    ]
+}
+
+#[cfg(test)]
+mod host_env_tests {
+    #[test]
+    fn the_four_variables_are_set() {
+        let e = super::host_env("e1", "claude");
+        let get = |k: &str| e.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+        assert_eq!(get("TERM_PROGRAM"), Some("Halter"));
+        assert_eq!(get("HALTER_ENTRY_ID"), Some("e1"));
+        assert_eq!(get("HALTER_AGENT"), Some("claude"));
+        assert!(get("TERM_PROGRAM_VERSION").is_some());
     }
 }

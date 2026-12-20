@@ -11,7 +11,7 @@ async fn streams_one_reply_from_the_installed_claude() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let dir = std::env::temp_dir();
     let session = ClaudeAdapter
-        .start(StartOptions { cwd: dir, binary: None, mode: None, resume: None }, tx)
+        .start(StartOptions { cwd: dir, binary: None, mode: None, resume: None, env: vec![] }, tx)
         .await
         .expect("claude should start");
     session.send("Say hello in one short sentence.").await.unwrap();
@@ -36,7 +36,7 @@ async fn streams_one_reply_from_the_installed_claude() {
 async fn commands_arrive_before_the_first_message() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let _session = ClaudeAdapter
-        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None }, tx)
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None, env: vec![] }, tx)
         .await
         .expect("claude should start");
     let commands = tokio::time::timeout(Duration::from_secs(30), async {
@@ -55,7 +55,7 @@ async fn commands_arrive_before_the_first_message() {
 async fn usage_and_context_reports_arrive_as_typed_events() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let session = ClaudeAdapter
-        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None }, tx)
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None, env: vec![] }, tx)
         .await
         .expect("claude should start");
     session.request(ReportKind::Usage).await.unwrap();
@@ -82,7 +82,7 @@ async fn write_file_and_answer(allow: bool) -> bool {
     std::fs::create_dir_all(&dir).unwrap();
     let (tx, mut rx) = mpsc::unbounded_channel();
     let session = ClaudeAdapter
-        .start(StartOptions { cwd: dir.clone(), binary: None, mode: Some("default".into()), resume: None }, tx)
+        .start(StartOptions { cwd: dir.clone(), binary: None, mode: Some("default".into()), resume: None, env: vec![] }, tx)
         .await
         .expect("claude should start");
     session.send("Create a file named hello.txt containing the word hi. Use the Write tool.").await.unwrap();
@@ -123,7 +123,7 @@ async fn a_resumed_session_remembers_and_its_history_can_be_read() {
 
     // First run: tell it a word, note the session id, then stop the process.
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let first = ClaudeAdapter.start(StartOptions { cwd: dir.clone(), binary: None, mode: None, resume: None }, tx).await.unwrap();
+    let first = ClaudeAdapter.start(StartOptions { cwd: dir.clone(), binary: None, mode: None, resume: None, env: vec![] }, tx).await.unwrap();
     first.send("Remember the word kiwi. Reply only: ok.").await.unwrap();
     let mut sid = String::new();
     tokio::time::timeout(Duration::from_secs(90), async {
@@ -142,7 +142,7 @@ async fn a_resumed_session_remembers_and_its_history_can_be_read() {
 
     // Second run: resume, and it still knows the word.
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let second = ClaudeAdapter.start(StartOptions { cwd: dir, binary: None, mode: None, resume: Some(sid.clone()) }, tx).await.unwrap();
+    let second = ClaudeAdapter.start(StartOptions { cwd: dir, binary: None, mode: None, resume: Some(sid.clone()), env: vec![] }, tx).await.unwrap();
     second.send("What word did I ask you to remember?").await.unwrap();
     let (mut answer, mut sid2) = (String::new(), String::new());
     tokio::time::timeout(Duration::from_secs(90), async {
@@ -164,7 +164,7 @@ async fn a_resumed_session_remembers_and_its_history_can_be_read() {
 async fn mode_and_model_change_on_a_live_session() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let s = ClaudeAdapter
-        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None }, tx)
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None, env: vec![] }, tx)
         .await
         .unwrap();
     let mut model = String::new();
@@ -203,7 +203,7 @@ async fn an_attached_image_reaches_the_agent() {
     use halter_lib::agent::Attachment;
     let (tx, mut rx) = mpsc::unbounded_channel();
     let session = ClaudeAdapter
-        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None }, tx)
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: None, resume: None, env: vec![] }, tx)
         .await
         .expect("claude should start");
     let img = Attachment { name: "red.png".into(), media_type: Some("image/png".into()), data: Some("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP4z8BAEiJN9aiGUQ1DSgMAkPn/Afnh+ngAAAAASUVORK5CYII=".into()), path: None };
@@ -219,4 +219,26 @@ async fn an_attached_image_reaches_the_agent() {
         }
     }).await.expect("reply within 90 s");
     assert!(text.to_lowercase().contains("red"), "reply: {text:?}");
+}
+
+#[tokio::test]
+#[ignore]
+async fn the_agent_sees_the_halter_variables() {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let session = ClaudeAdapter
+        .start(StartOptions { cwd: std::env::temp_dir(), binary: None, mode: Some("bypassPermissions".into()), resume: None, env: halter_lib::agent::host_env("entry-42", "claude") }, tx)
+        .await
+        .expect("claude should start");
+    session.send("Run this exact shell command with the Bash tool and reply with its output only: echo $TERM_PROGRAM/$HALTER_ENTRY_ID/$HALTER_AGENT").await.unwrap();
+    let mut seen = String::new();
+    tokio::time::timeout(Duration::from_secs(120), async {
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                AgentEvent::ToolResult { content, .. } => seen.push_str(&format!("{content:?}")),
+                AgentEvent::TurnResult { .. } => break,
+                _ => {}
+            }
+        }
+    }).await.expect("reply within 120 s");
+    assert!(seen.contains("Halter/entry-42/claude"), "tool output: {seen}");
 }

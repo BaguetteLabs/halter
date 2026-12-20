@@ -68,7 +68,7 @@ async fn agent_start(app: AppHandle, entries: State<'_, Entries>, store: State<'
     let mode = store.get().0.agents.get("claude").and_then(|a| a.permission_mode.clone());
     // Continue the stored session of this entry, if it has one.
     let resume = projects::session_of(&settings::root_dir(), &entry_id);
-    let session = ClaudeAdapter.start(StartOptions { cwd: path, binary: None, mode, resume }, tx).await?;
+    let session = ClaudeAdapter.start(StartOptions { cwd: path, binary: None, mode, resume, env: agent::host_env(&entry_id, "claude") }, tx).await?;
     entries.0.lock().await.insert(entry_id.clone(), Arc::from(session));
     let id = entry_id.clone();
     tokio::spawn(async move {
@@ -208,7 +208,8 @@ fn term_start(app: AppHandle, terms: State<'_, Terminals>, entry_id: String, cwd
     }
     let (a1, a2, id1, id2) = (app.clone(), app, entry_id.clone(), entry_id.clone());
     // A login shell, so the user's PATH is set even though a GUI app does not inherit it.
-    let t = terminal::Terminal::spawn(
+    let t = terminal::Terminal::spawn_env(
+        &agent::host_env(&entry_id, "claude"),
         &terminal::user_shell(), &["-l"], &path, (cols, rows),
         move |bytes| { let _ = a1.emit("term_output", TermOutput { entry_id: id1.clone(), data: b64.encode(bytes) }); },
         move |code| { let _ = a2.emit("term_exit", TermExit { entry_id: id2, code }); },

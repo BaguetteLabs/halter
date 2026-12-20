@@ -569,6 +569,7 @@ impl AgentAdapter for ClaudeAdapter {
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .process_group(0);
+        for (k, v) in &opts.env { cmd.env(k, v); }
         let mut child = cmd.spawn().map_err(|e| AgentError::Start(e.to_string()))?;
         let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or(AgentError::NotRunning)?));
         let stdout = child.stdout.take().ok_or(AgentError::NotRunning)?;
@@ -678,7 +679,7 @@ mod tests {
     #[tokio::test]
     async fn a_missing_binary_says_so_with_the_agent_name() {
         let (tx, _rx) = mpsc::unbounded_channel();
-        let opts = StartOptions { cwd: ".".into(), binary: Some("/definitely/not/here/claude".into()), mode: None, resume: None };
+        let opts = StartOptions { cwd: ".".into(), binary: Some("/definitely/not/here/claude".into()), mode: None, resume: None, env: vec![] };
         // An explicit path that does not exist falls back to PATH and the usual places; hide those too.
         let saved = std::env::var_os("PATH");
         unsafe { std::env::set_var("PATH", "/nonexistent"); }
@@ -795,6 +796,12 @@ mod tests {
         assert_eq!(c[0]["type"], "image");
         assert_eq!(c[0]["source"]["data"], "AAA");
         assert_eq!(c[1]["text"], "look\n\nAttached files:\n- /x/t.txt");
+    }
+
+    #[test]
+    fn halter_never_turns_off_the_users_hooks() {
+        let all = build_args(Some("default"), Some("abc")).join(" ");
+        for bad in ["--bare", "--settings", "disableAllHooks", "--no-hooks", "--setting-sources"] { assert!(!all.contains(bad), "{bad}"); }
     }
 
     fn replay(raw: &str) -> Vec<AgentEvent> {

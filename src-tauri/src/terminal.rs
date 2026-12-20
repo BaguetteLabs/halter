@@ -61,6 +61,19 @@ impl Terminal {
         on_output: impl Fn(&[u8]) + Send + 'static,
         on_exit: impl FnOnce(Option<u32>) + Send + 'static,
     ) -> Result<Terminal, String> {
+        Self::spawn_env(&[], program, args, cwd, size, on_output, on_exit)
+    }
+
+    /// Like `spawn`, with extra environment variables for the shell (story 11.1).
+    pub fn spawn_env(
+        env: &[(String, String)],
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        size: (u16, u16),
+        on_output: impl Fn(&[u8]) + Send + 'static,
+        on_exit: impl FnOnce(Option<u32>) + Send + 'static,
+    ) -> Result<Terminal, String> {
         let pair = native_pty_system()
             .openpty(PtySize { cols: size.0, rows: size.1, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| e.to_string())?;
@@ -69,6 +82,7 @@ impl Terminal {
         cmd.cwd(cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
+        for (k, v) in env { cmd.env(k, v); }
         let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
@@ -197,5 +211,17 @@ mod tests {
         s.push(b"abc");
         s.push(b"defg");
         assert_eq!(s.bytes(), b"cdefg");
+    }
+
+    #[test]
+    fn the_shell_sees_the_halter_variables() {
+        let (otx, orx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let (etx, erx) = std::sync::mpsc::channel();
+        let env = vec![("TERM_PROGRAM".to_string(), "Halter".to_string()), ("HALTER_ENTRY_ID".to_string(), "e7".to_string())];
+        let _t = Terminal::spawn_env(&env, "/bin/sh", &["-c", "echo $TERM_PROGRAM/$HALTER_ENTRY_ID"], &std::env::temp_dir(), (80, 24), move |b| { let _ = otx.send(b.to_vec()); }, move |c| { let _ = etx.send(c); }).unwrap();
+        let _ = erx.recv_timeout(Duration::from_secs(5));
+        let mut out = String::new();
+        while let Ok(b) = orx.try_recv() { out.push_str(&String::from_utf8_lossy(&b)); }
+        assert!(out.contains("Halter/e7"), "{out:?}");
     }
 }
