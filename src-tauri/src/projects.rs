@@ -13,6 +13,9 @@ pub struct EntryRec {
     /// The agent's session id, saved once the session starts, so reopening can resume it.
     #[serde(default)]
     pub session_id: Option<String>,
+    /// A name the user chose. `None` means the sidebar's own label ("Agent 2").
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -63,7 +66,7 @@ pub fn add(root: &Path, path: &str) -> std::io::Result<Vec<Project>> {
             name,
             color: None,
             logo: None,
-            entries: vec![EntryRec { id: uuid::Uuid::new_v4().to_string(), kind: "agent".into(), agent_kind: Some("claude".into()), session_id: None }],
+            entries: vec![EntryRec { id: uuid::Uuid::new_v4().to_string(), kind: "agent".into(), agent_kind: Some("claude".into()), session_id: None, name: None }],
         });
         save(root, &projects)?;
     }
@@ -94,11 +97,22 @@ pub fn add_entry(root: &Path, project_id: &str, kind: &str) -> std::io::Result<(
     if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
         let id = uuid::Uuid::new_v4().to_string();
         let agent_kind = (kind == "agent").then(|| "claude".to_string());
-        p.entries.push(EntryRec { id: id.clone(), kind: kind.into(), agent_kind, session_id: None });
+        p.entries.push(EntryRec { id: id.clone(), kind: kind.into(), agent_kind, session_id: None, name: None });
         new_id = Some(id);
         save(root, &projects)?;
     }
     Ok((projects, new_id))
+}
+
+/// Renames an entry. An empty name goes back to the default label.
+pub fn rename_entry(root: &Path, entry_id: &str, name: &str) -> Result<Vec<Project>, String> {
+    let name = name.trim();
+    if name.len() > 40 { return Err("The name must be 40 characters or fewer.".into()); }
+    let mut projects = load(root);
+    let Some(e) = projects.iter_mut().flat_map(|p| p.entries.iter_mut()).find(|e| e.id == entry_id) else { return Err("no such entry".into()) };
+    e.name = if name.is_empty() { None } else { Some(name.to_string()) };
+    save(root, &projects).map_err(|e| e.to_string())?;
+    Ok(projects)
 }
 
 /// Removes one entry. The last entry of a project stays, so a project is never left empty.

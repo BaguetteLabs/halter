@@ -186,6 +186,8 @@ pub trait AgentSession: Send + Sync {
     async fn request(&self, kind: ReportKind) -> Result<(), AgentError>;
     /// Answers a `PermissionRequest`.
     async fn respond_permission(&self, request_id: &str, decision: PermissionDecision) -> Result<(), AgentError>;
+    /// Ends the session's process. The exit arrives as an `AgentExited` event.
+    async fn stop(&self) {}
     /// Changes the permission mode or the model on the live session. The answer arrives as an event.
     async fn set_option(&self, option: SessionOption) -> Result<(), AgentError>;
 }

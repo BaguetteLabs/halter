@@ -109,6 +109,19 @@ fn entry_add_agent(project_id: String, kind: Option<String>) -> Result<(Vec<proj
 
 /// Removes one entry and stops its session.
 #[tauri::command]
+fn entry_rename(entry_id: String, name: String) -> Result<Vec<projects::Project>, String> {
+    projects::rename_entry(&settings::root_dir(), &entry_id, &name)
+}
+
+/// Ends an agent's process. The entry stays; the chat shows "Session ended" with a Resume button.
+#[tauri::command]
+async fn agent_stop(entries: State<'_, Entries>, entry_id: String) -> Result<(), CommandError> {
+    let session = entries.0.lock().await.get(&entry_id).cloned();
+    if let Some(s) = session { s.stop().await; }
+    Ok(())
+}
+
+#[tauri::command]
 async fn entry_remove(entries: State<'_, Entries>, terms: State<'_, Terminals>, entry_id: String) -> Result<Vec<projects::Project>, CommandError> {
     let list = projects::remove_entry(&settings::root_dir(), &entry_id).map_err(|e| CommandError { code: "storage", message: e.to_string() })?;
     if !list.iter().flat_map(|p| &p.entries).any(|e| e.id == entry_id) {
@@ -254,6 +267,17 @@ fn file_read(store: State<'_, Arc<settings::Store>>, path: String, rel: String) 
 }
 
 #[tauri::command(async)]
+fn file_lines_before(path: String, rel: String, offset: u64) -> Result<u64, CommandError> {
+    files::lines_before(std::path::Path::new(&path), &rel, offset).map_err(|message| CommandError { code: "invalid_path", message })
+}
+
+#[tauri::command(async)]
+fn open_in_editor(store: State<'_, Arc<settings::Store>>, path: String, rel: String) -> Result<(), CommandError> {
+    let editor = store.get().0.editor;
+    files::open_with(std::path::Path::new(&path), &rel, &editor).map_err(|message| CommandError { code: "open_failed", message })
+}
+
+#[tauri::command(async)]
 fn file_chunk(path: String, rel: String, offset: u64) -> Result<files::Chunk, CommandError> {
     files::read_chunk(std::path::Path::new(&path), &rel, offset, 256 << 10).map_err(|message| CommandError { code: "invalid_path", message })
 }
@@ -352,7 +376,7 @@ pub fn run() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![agent_start, agent_send, watch_projects, sync_status, sync_set, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, file_chunk, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
+        .invoke_handler(tauri::generate_handler![agent_start, agent_send, watch_projects, sync_status, sync_set, attachment_load, agent_request, agent_respond, agent_set_option, settings_get, git_status, files_tree, file_read, file_chunk, file_lines_before, open_in_editor, entry_rename, agent_stop, term_start, term_status, term_write, term_resize, term_stop, project_files, project_logo, project_customize, project_config_get, project_config_create, settings_set, agent_kinds, drafts_get, draft_set, entry_history, entry_add_agent, entry_remove, projects_get, project_add, project_remove, last_entry_get, last_entry_set])
         .run(tauri::generate_context!())
         .expect("error while running Halter");
 }

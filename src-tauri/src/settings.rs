@@ -18,6 +18,8 @@ pub struct Settings {
     pub thinking: String,
     pub send_key: String,
     pub default_agent: String,
+    /// The program that opens a file from the viewer, by app name ("Visual Studio Code"). Empty means the system default.
+    pub editor: String,
     pub agents: std::collections::BTreeMap<String, AgentSettings>,
     pub terminal: TerminalSettings,
     pub viewer: ViewerSettings,
@@ -82,6 +84,7 @@ impl Default for Settings {
             thinking: "timer".into(),
             send_key: "return".into(),
             default_agent: "claude".into(),
+            editor: String::new(),
             agents,
             terminal: TerminalSettings::default(),
             viewer: ViewerSettings::default(),
@@ -235,6 +238,7 @@ const EDITABLE: &[(&str, Option<&[&str]>)] = &[
     ("subagent_panes", Some(&["hidden", "click", "auto"])),
     ("thinking", Some(&["hidden", "timer", "expanded"])),
     ("send_key", Some(&["return", "cmd_return"])),
+    ("editor", None),
 ];
 
 /// Sets one top-level key in `settings.json`, keeping every other key as it is. The file is
@@ -244,11 +248,12 @@ pub fn set_key(root: &Path, key: &str, value: &str) -> Result<(), String> {
 }
 
 pub fn set_key_with(root: &Path, icloud: &Path, key: &str, value: &str) -> Result<(), String> {
+    let free_text = key == "editor";
     let Some((_, allowed)) = EDITABLE.iter().find(|(k, _)| *k == key) else { return Err(format!("{key} cannot be changed here")) };
-    let ok = match allowed {
+    let ok = if free_text { value.len() <= 100 && !value.chars().any(|c| c.is_control()) } else { match allowed {
         Some(list) => list.contains(&value),
         None => !value.is_empty() && value.len() <= 40 && value.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
-    };
+    } };
     if !ok { return Err(format!("{value} is not a valid value for {key}")); }
     let path = settings_file(root, icloud);
     let mut doc: Value = match std::fs::read_to_string(&path) {

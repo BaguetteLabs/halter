@@ -493,6 +493,7 @@ struct ClaudeSession {
     stdin: Arc<Mutex<ChildStdin>>,
     pending: Pending,
     _child: Arc<Mutex<Child>>,
+    pid: Option<u32>,
 }
 
 impl ClaudeSession {
@@ -512,6 +513,11 @@ impl AgentSession for ClaudeSession {
 
     async fn send_with(&self, text: &str, attachments: &[super::Attachment]) -> Result<(), AgentError> {
         self.write_line(user_message_with(text, attachments)).await
+    }
+
+    async fn stop(&self) {
+        // The reader task holds the child while it waits, so the process is ended by its id.
+        if let Some(pid) = self.pid { let _ = std::process::Command::new("kill").arg(pid.to_string()).status(); }
     }
 
     async fn respond_permission(&self, request_id: &str, decision: PermissionDecision) -> Result<(), AgentError> {
@@ -571,6 +577,7 @@ impl AgentAdapter for ClaudeAdapter {
             .process_group(0);
         for (k, v) in &opts.env { cmd.env(k, v); }
         let mut child = cmd.spawn().map_err(|e| AgentError::Start(e.to_string()))?;
+        let pid = child.id();
         let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or(AgentError::NotRunning)?));
         let stdout = child.stdout.take().ok_or(AgentError::NotRunning)?;
         let child = Arc::new(Mutex::new(child));
@@ -602,7 +609,7 @@ impl AgentAdapter for ClaudeAdapter {
             let code = child_r.lock().await.wait().await.ok().and_then(|s| s.code());
             let _ = events.send(AgentEvent::AgentExited { code });
         });
-        let session = ClaudeSession { stdin, pending, _child: child };
+        let session = ClaudeSession { stdin, pending, _child: child, pid };
         // Ask for the command list now, so `/` works before the first message.
         let _ = session.request(ReportKind::Commands).await;
         Ok(Box::new(session))

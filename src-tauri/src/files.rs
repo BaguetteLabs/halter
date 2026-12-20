@@ -140,6 +140,8 @@ pub fn read_view(root: &Path, rel: &str, chunked_above: u64) -> Result<FileView,
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Chunk {
     pub text: String,
+    /// Where this chunk starts in the file, after skipping to a line start.
+    pub start: u64,
     /// Where the next chunk starts, or `None` at the end of the file.
     pub next: Option<u64>,
 }
@@ -163,7 +165,7 @@ pub fn read_chunk(root: &Path, rel: &str, offset: u64, len: usize) -> Result<Chu
     } else {
         reader = BufReader::new(f);
     }
-    if start >= size { return Ok(Chunk { text: String::new(), next: None }); }
+    if start >= size { return Ok(Chunk { text: String::new(), start, next: None }); }
     let mut out = Vec::with_capacity(len + 4096);
     let mut line = Vec::new();
     while out.len() < len {
@@ -173,7 +175,30 @@ pub fn read_chunk(root: &Path, rel: &str, offset: u64, len: usize) -> Result<Chu
         out.extend_from_slice(&line);
     }
     let end = start + out.len() as u64;
-    Ok(Chunk { text: String::from_utf8_lossy(&out).to_string(), next: if end >= size { None } else { Some(end) } })
+    Ok(Chunk { text: String::from_utf8_lossy(&out).to_string(), start, next: if end >= size { None } else { Some(end) } })
+}
+
+/// How many lines come before byte `offset`, so a chunk after a jump can show true line numbers.
+pub fn lines_before(root: &Path, rel: &str, offset: u64) -> Result<u64, String> {
+    use std::io::Read;
+    let path = safe_join(root, rel)?;
+    let mut f = std::fs::File::open(&path).map_err(|e| e.to_string())?.take(offset);
+    let (mut buf, mut n) = (vec![0u8; 1 << 20], 0u64);
+    loop {
+        let r = f.read(&mut buf).map_err(|e| e.to_string())?;
+        if r == 0 { break; }
+        n += buf[..r].iter().filter(|b| **b == b'\n').count() as u64;
+    }
+    Ok(n)
+}
+
+/// Opens a project file with the user's editor (an app name), or the system default when none is set.
+pub fn open_with(root: &Path, rel: &str, editor: &str) -> Result<(), String> {
+    let path = safe_join(root, rel)?;
+    let mut cmd = std::process::Command::new("open");
+    if !editor.trim().is_empty() { cmd.arg("-a").arg(editor.trim()); }
+    let out = cmd.arg(&path).output().map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(format!("Could not open the file{}: {}", if editor.trim().is_empty() { String::new() } else { format!(" with {}", editor.trim()) }, String::from_utf8_lossy(&out.stderr).trim())) }
 }
 
 #[cfg(test)]
@@ -293,5 +318,15 @@ mod tests {
         assert_eq!(read_view(t.path(), "t.txt", 500).unwrap().kind, "text");
         let v = read_view(t.path(), "v.svg", 50).unwrap();
         assert_eq!((v.kind, v.text.as_str(), v.media_type), ("text", "<svg/>", Some("image/svg+xml")));
+    }
+
+    #[test]
+    fn lines_before_counts_newlines() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("a.txt"), "aa\nbb\ncc\n").unwrap();
+        assert_eq!(lines_before(t.path(), "a.txt", 0).unwrap(), 0);
+        assert_eq!(lines_before(t.path(), "a.txt", 6).unwrap(), 2);
+        let c = read_chunk(t.path(), "a.txt", 4, 100).unwrap();
+        assert_eq!((c.start, c.text.as_str()), (6, "cc\n"));
     }
 }
