@@ -10,7 +10,7 @@ interface Node { name: string; rel: string; is_dir: boolean }
 interface View { kind: "text" | "binary" | "image" | "large"; text: string; size: number; truncated: boolean; media_type: string | null; data: string | null }
 
 interface Chunk { text: string; first: number }
-const linesIn = (t: string) => t.split("\n").length - (t.endsWith("\n") ? 1 : 0);
+const linesIn = (t: string) => (t === "" ? 0 : t.split("\n").length - (t.endsWith("\n") ? 1 : 0));
 
 /** Plain text read in chunks as the user scrolls, for files above the size limit (stories 5.6 and 9.x).
  *  Line numbers are true: after a jump the core counts the lines before the new start. */
@@ -102,7 +102,7 @@ function Branch({ root, rel, depth, open, onOpen, marks, reveal, version }: { ro
     <ul className="tree">
       {nodes.map((n) => (
         <li key={n.rel}>
-          <div ref={(el) => { if (el && reveal === n.rel) el.scrollIntoView({ block: "nearest" }); }} className={`node${n.rel === open ? " on" : ""}`} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => (n.is_dir ? setExpanded({ ...expanded, [n.rel]: !expanded[n.rel] }) : onOpen(n.rel))}>
+          <div ref={(el) => { if (el && reveal === n.rel && el.dataset.revealed !== reveal) { el.dataset.revealed = reveal; el.scrollIntoView({ block: "nearest" }); } }} className={`node${n.rel === open ? " on" : ""}`} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => (n.is_dir ? setExpanded({ ...expanded, [n.rel]: !expanded[n.rel] }) : onOpen(n.rel))}>
             <span className="caret">{n.is_dir ? (expanded[n.rel] ? "▾" : "▸") : ""}</span>{n.name}{(() => { const m = markFor(n.rel, n.is_dir, marks); return m ? <span className="change-dot" data-tip={tip(m)} aria-label={tip(m)} /> : null; })()}
           </div>
           {n.is_dir && expanded[n.rel] && <Branch root={root} rel={n.rel} depth={depth + 1} open={open} onOpen={onOpen} marks={marks} reveal={reveal} version={version} />}
@@ -130,7 +130,10 @@ export function FilesView({ cwd, request, marks, onRequestHandled }: { cwd: stri
     setPreview(!preview);
     requestAnimationFrame(() => requestAnimationFrame(() => { const n = scroller(); if (n) n.scrollTop = share * (n.scrollHeight - n.clientHeight); }));
   };
-  useEffect(() => { if (request) { setOpen(request.rel); setReveal(request.rel); onRequestHandled?.(); } }, [request]);
+  useEffect(() => { if (request) { setOpen(request.rel); setReveal(request.rel); onRequestHandled?.(); }
+    // The folders open once. After that the tree is the user's again.
+    const t = request ? setTimeout(() => setReveal(null), 2500) : undefined;
+    return () => { if (t) clearTimeout(t); }; }, [request]);
 
   useEffect(() => {
     if (!open) return;

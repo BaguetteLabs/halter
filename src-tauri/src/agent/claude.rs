@@ -494,6 +494,8 @@ struct ClaudeSession {
     pending: Pending,
     _child: Arc<Mutex<Child>>,
     pid: Option<u32>,
+    /// Set once the process was reaped, so a late `stop` never signals a recycled pid.
+    gone: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl ClaudeSession {
@@ -517,6 +519,7 @@ impl AgentSession for ClaudeSession {
 
     async fn stop(&self) {
         // The reader task holds the child while it waits, so the process is ended by its id.
+        if self.gone.load(std::sync::atomic::Ordering::SeqCst) { return; }
         if let Some(pid) = self.pid { let _ = std::process::Command::new("kill").arg(pid.to_string()).status(); }
     }
 
@@ -578,6 +581,8 @@ impl AgentAdapter for ClaudeAdapter {
         for (k, v) in &opts.env { cmd.env(k, v); }
         let mut child = cmd.spawn().map_err(|e| AgentError::Start(e.to_string()))?;
         let pid = child.id();
+        let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let gone_r = gone.clone();
         let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or(AgentError::NotRunning)?));
         let stdout = child.stdout.take().ok_or(AgentError::NotRunning)?;
         let child = Arc::new(Mutex::new(child));
@@ -607,9 +612,10 @@ impl AgentAdapter for ClaudeAdapter {
                 }
             }
             let code = child_r.lock().await.wait().await.ok().and_then(|s| s.code());
+            gone_r.store(true, std::sync::atomic::Ordering::SeqCst);
             let _ = events.send(AgentEvent::AgentExited { code });
         });
-        let session = ClaudeSession { stdin, pending, _child: child, pid };
+        let session = ClaudeSession { stdin, pending, _child: child, pid, gone };
         // Ask for the command list now, so `/` works before the first message.
         let _ = session.request(ReportKind::Commands).await;
         Ok(Box::new(session))

@@ -7,9 +7,13 @@ export function QuestionCard({ input, pending, resultText, onAnswer }: { input: 
   const qs = parseQuestions(input);
   const [chosen, setChosen] = useState<string[][]>(() => qs.map(() => []));
   const [other, setOther] = useState<string[]>(() => qs.map(() => ""));
-  if (!pending) return <div className="question done">{resultText ? resultText.replace(/^Your questions have been answered: /, "Answered: ") : "Answered."}</div>;
+  if (!pending) return <div className="question done">{resultText ? resultText.replace(/^Your questions have been answered: /, "Answered: ") : "Skipped or answered."}</div>;
   const toggle = (i: number, label: string, multi: boolean) =>
-    setChosen((old) => old.map((c, n) => (n !== i ? c : c.includes(label) ? c.filter((x) => x !== label) : multi ? [...c, label] : [label])));
+    {
+      setChosen((old) => old.map((c, n) => (n !== i ? c : c.includes(label) ? c.filter((x) => x !== label) : multi ? [...c, label] : [label])));
+      // One answer only: a picked option replaces the typed one.
+      if (!multi) setOther((old) => old.map((v, n) => (n === i ? "" : v)));
+    }
   return (
     <div className="question">
       {qs.map((q, i) => (
@@ -23,7 +27,7 @@ export function QuestionCard({ input, pending, resultText, onAnswer }: { input: 
               </button>
             ))}
           </div>
-          <input placeholder="Other…" value={other[i] ?? ""} onChange={(e) => setOther((old) => old.map((v, n) => (n === i ? e.target.value : v)))} />
+          <input placeholder="Other…" value={other[i] ?? ""} onChange={(e) => { setOther((old) => old.map((v, n) => (n === i ? e.target.value : v))); if (!q.multiSelect && e.target.value) setChosen((old) => old.map((c, n) => (n === i ? [] : c))); }} />
           {q.multiSelect && <small>You can pick several.</small>}
         </fieldset>
       ))}

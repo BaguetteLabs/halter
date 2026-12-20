@@ -167,7 +167,12 @@ export function Lines({ chat, mode, now, onAnswer, onOpenPane, onQuote, resetKey
   const toEnd = () => { const el = box.current; if (el) el.scrollTop = el.scrollHeight; };
   useEffect(() => { stick.current = true; setAway(false); toEnd(); }, [resetKey]);
   // Follow new messages while the reader is at the end; stay put when they have scrolled up.
-  useEffect(() => { if (stick.current) toEnd(); });
+  // Only when the content grew, so a small scroll up is never pulled back by the clock tick.
+  const lastHeight = useRef(0);
+  useEffect(() => {
+    const el = box.current;
+    if (el && el.scrollHeight !== lastHeight.current) { lastHeight.current = el.scrollHeight; if (stick.current) toEnd(); }
+  });
   return (
       <section className="chat" ref={box} onScroll={(e) => {
         const el = e.currentTarget;
@@ -203,6 +208,7 @@ export interface ChatViewProps {
   onQuote: (text: string) => void;
   onClearQuote: () => void;
   entryLabel: string;
+  resetKey: string;
   onRename: (name: string) => void;
   onStop: () => void;
   onSend: () => void;
@@ -215,7 +221,7 @@ export interface ChatViewProps {
   now: number;
 }
 
-export function ChatView({ chat, projectName, project, live, draft, onDraft, attachments, onAttach, onUnattach, onAttachError, quote, onQuote, onClearQuote, entryLabel, onRename, onStop, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
+export function ChatView({ chat, projectName, project, live, draft, onDraft, attachments, onAttach, onUnattach, onAttachError, quote, onQuote, onClearQuote, entryLabel, resetKey, onRename, onStop, onSend, onResume, onOption, onOpenPane, onAnswer, mode, sendKey, now }: ChatViewProps) {
   const [cursor, setCursor] = useState(0);
   const [pick, setPick] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -274,7 +280,7 @@ export function ChatView({ chat, projectName, project, live, draft, onDraft, att
         )}
         {live && <button title="End this agent's session. You can resume it." onClick={onStop}>Stop</button>}
       </EntryHeader>
-      <Lines chat={chat} mode={mode} now={now} onAnswer={onAnswer} onOpenPane={onOpenPane} resetKey={project.id + entryLabel} onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
+      <Lines chat={chat} mode={mode} now={now} onAnswer={onAnswer} onOpenPane={onOpenPane} resetKey={resetKey} onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
       <SelectionReply onQuote={(t) => { onQuote(t); area.current?.focus(); }} />
       {chat.exited && (
         <div className="ended">

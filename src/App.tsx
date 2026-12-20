@@ -366,7 +366,7 @@ export default function App() {
     if (/^\/(exit|quit)$/.test(text) && !list.length) {
       // The CLI cannot end its own session from here, so these end it for the user. Resume brings it back.
       setDraft(id, "");
-      void invoke("agent_stop", { entryId: id });
+      if (live.current.has(id)) void invoke("agent_stop", { entryId: id });
       return;
     }
     const quote = quotes[id];
@@ -444,6 +444,7 @@ export default function App() {
               onClearQuote={() => setQuotes((o) => ({ ...o, [selected!]: "" }))}
               onAttachError={(m) => { setCfgError(m); setTimeout(() => setCfgError(null), 6000); }}
               entryLabel={entryLabel(current.entry, current.project)}
+              resetKey={current.entry.id}
               onRename={(n) => void renameEntry(current.entry.id, n)}
               onStop={() => void invoke("agent_stop", { entryId: current.entry.id })}
               onSend={() => void send()}

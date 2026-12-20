@@ -107,7 +107,7 @@ fn entry_add_agent(project_id: String, kind: Option<String>) -> Result<(Vec<proj
     projects::add_entry(&settings::root_dir(), &project_id, kind.as_deref().unwrap_or("agent")).map_err(|e| CommandError { code: "storage", message: e.to_string() })
 }
 
-/// Removes one entry and stops its session.
+/// Renames an entry. An empty name goes back to the default label.
 #[tauri::command]
 fn entry_rename(entry_id: String, name: String) -> Result<Vec<projects::Project>, String> {
     projects::rename_entry(&settings::root_dir(), &entry_id, &name)
@@ -121,6 +121,7 @@ async fn agent_stop(entries: State<'_, Entries>, entry_id: String) -> Result<(),
     Ok(())
 }
 
+/// Removes one entry and stops its session.
 #[tauri::command]
 async fn entry_remove(entries: State<'_, Entries>, terms: State<'_, Terminals>, entry_id: String) -> Result<Vec<projects::Project>, CommandError> {
     let list = projects::remove_entry(&settings::root_dir(), &entry_id).map_err(|e| CommandError { code: "storage", message: e.to_string() })?;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Avatar } from "./Avatar";
 import { strongest, type EntryState } from "./chat";
 import { entryLabel, type Project } from "./projects";
@@ -29,7 +29,16 @@ export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove,
   // One menu at a time: a project's right-click menu, its "+" menu, or an entry's right-click menu.
   const [menu, setMenu] = useState<{ kind: "project" | "add" | "entry"; id: string; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
-  const saveRename = () => { if (renaming) onRenameEntry(renaming.id, renaming.value); setRenaming(null); };
+  const renameDone = useRef(false);
+  const finishRename = (save: boolean) => {
+    if (renameDone.current || !renaming) return;
+    renameDone.current = true;
+    const hit = projects.flatMap((p) => p.entries.map((x) => ({ x, p }))).find((r) => r.x.id === renaming.id);
+    // The same text as the shown label changes nothing, so an entry keeps its automatic number.
+    if (save && hit && renaming.value.trim() !== entryLabel(hit.x, hit.p)) onRenameEntry(renaming.id, renaming.value);
+    setRenaming(null);
+  };
+  const startRename = (r: { id: string; value: string }) => { renameDone.current = false; setRenaming(r); };
   return (
     <nav className="sidebar" onClick={() => menu && setMenu(null)}>
       {menu && (
@@ -45,7 +54,7 @@ export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove,
             <li role="menuitem" onClick={() => { onAddAgent(menu.id, "terminal"); setMenu(null); }}>Terminal</li>
           </>}
           {menu.kind === "entry" && <>
-            <li role="menuitem" onClick={() => { const e = projects.flatMap((p) => p.entries.map((x) => ({ x, p }))).find((r) => r.x.id === menu.id); setRenaming({ id: menu.id, value: e ? entryLabel(e.x, e.p) : "" }); setMenu(null); }}>Rename…</li>
+            <li role="menuitem" onClick={() => { const e = projects.flatMap((p) => p.entries.map((x) => ({ x, p }))).find((r) => r.x.id === menu.id); startRename({ id: menu.id, value: e ? entryLabel(e.x, e.p) : "" }); setMenu(null); }}>Rename…</li>
             <li role="menuitem" onClick={() => { onRemoveEntry(menu.id); setMenu(null); }}>Close this entry</li>
           </>}
         </ul>
@@ -66,10 +75,10 @@ export function Sidebar({ projects, selected, states, onSelect, onAdd, onRemove,
           {!closed[p.id] && p.entries.map((e) => (
             <div key={e.id} className={`side-entry${e.id === selected ? " on" : ""}`} onClick={() => onSelect(e.id)}
               onContextMenu={(ev) => { ev.preventDefault(); ev.stopPropagation(); setMenu({ kind: "entry", id: e.id, x: ev.clientX, y: ev.clientY }); }}
-              onDoubleClick={() => setRenaming({ id: e.id, value: entryLabel(e, p) })}>
+              onDoubleClick={() => startRename({ id: e.id, value: entryLabel(e, p) })}>
               <span className="entry-name"><Dot state={states[e.id] ?? "off"} />
                 {renaming?.id === e.id
-                  ? <input className="rename" autoFocus value={renaming.value} maxLength={40} onClick={(ev) => ev.stopPropagation()} onChange={(ev) => setRenaming({ id: e.id, value: ev.target.value })} onBlur={saveRename} onKeyDown={(ev) => { if (ev.key === "Enter") saveRename(); if (ev.key === "Escape") setRenaming(null); }} />
+                  ? <input className="rename" autoFocus value={renaming.value} maxLength={40} onClick={(ev) => ev.stopPropagation()} onChange={(ev) => setRenaming({ id: e.id, value: ev.target.value })} onBlur={() => finishRename(true)} onKeyDown={(ev) => { if (ev.key === "Enter") finishRename(true); if (ev.key === "Escape") finishRename(false); }} />
                   : <span className="entry-text">{entryLabel(e, p)}</span>}
               </span>
               {p.entries.length > 1 && <button className="remove" title="Close this entry" onClick={(ev) => { ev.stopPropagation(); onRemoveEntry(e.id); }}>×</button>}
